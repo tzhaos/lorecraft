@@ -2,6 +2,15 @@
 
 All notable changes to **LoreCraft** will be documented in this file.
 
+## [0.2.1] - 2026-12-04
+
+### Added — Built-in Multi-Threaded Self-Updater (`craft-updater` + `craft-shell-ui`)
+- **Shared `craft-updater` Integration (`tzhaos/craft-libs-ext@c25f185`)**:
+  - Added multi-threaded resumable HTTPS release downloads with Pause / Resume / Cancel, HTTPS mirror + automatic GitHub fallback, SHA-256 verification, and transactional Windows Portable ZIP/MSI self-updating with automatic rollback (`--finish-update-v2` detached helper mode).
+  - Added persisted `UpdatePrefs` (`max_threads`, `include_prereleases`, `mirror_prefix`) in `LoreCraftConfig`.
+  - Added the **Settings → Updates** workbench section, floating bottom-right update toast (`craft-shell-ui::updater_ui`), Command Palette entry, and complete Simplified Chinese (`zh`) translations.
+  - Wired `NativeShellDriver::on_exit` and `close_requested` to launch any staged post-exit update helper seamlessly.
+
 ## [0.2.0] - 2026-12-04
 
 ### Added — ArtCraft v5 Floating-Island Workbench, Shared `craft-shell-ui` & Multi-Format Visual Structural Diff
