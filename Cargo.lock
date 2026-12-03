@@ -3823,7 +3823,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
 name = "lorecraft"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "craft-ui",
  "lorecraft-ui-egui",
@@ -3831,7 +3831,7 @@ dependencies = [
 
 [[package]]
 name = "lorecraft-backend"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "chrono",
  "serde",
@@ -3842,7 +3842,7 @@ dependencies = [
 
 [[package]]
 name = "lorecraft-cli"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "lorecraft-backend",
  "lorecraft-engine",
@@ -3852,7 +3852,7 @@ dependencies = [
 
 [[package]]
 name = "lorecraft-engine"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "chrono",
  "lorecraft-backend",
@@ -3865,7 +3865,7 @@ dependencies = [
 
 [[package]]
 name = "lorecraft-mcp"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "craft-mcp-server",
  "lorecraft-backend",
@@ -3877,7 +3877,7 @@ dependencies = [
 
 [[package]]
 name = "lorecraft-preview"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "craft-preview",
  "lorecraft-backend",
@@ -3887,7 +3887,7 @@ dependencies = [
 
 [[package]]
 name = "lorecraft-ui-egui"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "chrono",
  "craft-atomic",
@@ -7286,7 +7286,7 @@ checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
 
 [[package]]
 name = "xtask"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "png",
  "resvg",
