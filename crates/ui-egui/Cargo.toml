@@ -19,6 +19,7 @@ chrono = { workspace = true }
 craft-atomic = { workspace = true }
 craft-behavior = { workspace = true }
 craft-i18n = { workspace = true }
+craft-icons = { workspace = true }
 craft-preview-ui = { workspace = true }
 craft-syntax = { workspace = true }
 craft-theme = { workspace = true }

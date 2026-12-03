@@ -95,6 +95,17 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         }
+        "icon-preview" => {
+            let svg = std::env::args().nth(2).unwrap_or_default();
+            let png = std::env::args().nth(3).unwrap_or_default();
+            let sheet = std::env::args().nth(4).unwrap_or_default();
+            if !svg.is_empty() && !png.is_empty() && !sheet.is_empty() && icon::run_icon_preview(&svg, &png, &sheet) {
+                ExitCode::SUCCESS
+            } else {
+                eprintln!("usage: cargo xtask icon-preview <in.svg> <out_256.png> <out_sheet.png>");
+                ExitCode::FAILURE
+            }
+        }
         "check" | "ci" => {
             if !run_audit() {
                 return ExitCode::FAILURE;

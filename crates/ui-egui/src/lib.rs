@@ -1064,31 +1064,16 @@ fn show_title_bar_trailing(ui: &mut Ui, app: &LoreCraftApp, bar_h: f32, palette:
         }
     }
 
-    let cmd_spec = HeaderPillSpec {
-        label: "Ctrl+K",
-        icon: Icon::Search,
-        icon_color: palette.text_muted,
-        fill: palette.input_bg,
-        stroke: palette.border,
-        fg: palette.text_muted,
-        monospace: true,
-    };
-    if header_pill(ui, &cmd_spec, bar_h, palette).on_hover_text(tr("Command Palette (Ctrl+K)")).clicked() {
+    if header_icon_btn(ui, Icon::Search, app.command_palette.open, bar_h, palette).on_hover_text(tr("Command Palette (Ctrl+K)")).clicked() {
         act = Some(TitleBarAction::OpenCommandPalette);
     }
 
     if app.engine.repo_dir.is_some() {
         let repo_active = app.is_repo_sheet_open();
-        let repo_spec = HeaderPillSpec {
-            label: tr("Repository"),
-            icon: Icon::Layers,
-            icon_color: if repo_active { palette.accent_text } else { palette.text_sec },
-            fill: if repo_active { palette.selected_bg } else { palette.chrome_elev },
-            stroke: if repo_active { palette.accent } else { palette.border },
-            fg: if repo_active { palette.accent_text } else { palette.text },
-            monospace: false,
-        };
-        if header_pill(ui, &repo_spec, bar_h, palette).on_hover_text(tr("Repository Settings (Ignore, Sparse, Storage, Server)")).clicked() {
+        if header_icon_btn(ui, Icon::Layers, repo_active, bar_h, palette)
+            .on_hover_text(tr("Repository Settings (Ignore, Sparse, Storage, Server)"))
+            .clicked()
+        {
             act = Some(TitleBarAction::ToggleRepoSheet);
         }
     }

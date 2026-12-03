@@ -2,6 +2,18 @@
 
 All notable changes to **LoreCraft** will be documented in this file.
 
+## [0.1.1] - 2026-12-03
+
+### Improved — Brand Logo Redesign, Shared `craft-icons` (`lucide-icons` + Material File Icons) & Compact Icon Toolbars
+- **High-Contrast Cobalt L-Branch Brand Logo (`assets/app-icon/`)**:
+  - Redesigned LoreCraft's app icon into a deep Cobalt-to-Midnight squircle with an unmistakable white L-trunk and glowing cyan HEAD branch node, paired with an optically boosted small-size variant (`lorecraft-small.svg`) for crisp 16–32px titlebar and taskbar readability.
+- **Shared `craft-icons` Integration (`tzhaos/craft-libs-ext@6a19b3c`)**:
+  - Replaced hand-drawn/hardcoded UI icons with official `lucide-icons 1.86` (ISC / MIT) via bundled TTF font registration.
+  - Added 67 curated full-color MIT-licensed VS Code Material Icon Theme file and open/closed folder SVGs across the sidebar file tree, diff toolbars, document preview, binary inspector, and folder wall.
+- **Compact Lucide Icon Toolbars & Overflow Fix**:
+  - Replaced verbose text buttons across the titlebar, text diff (`Columns2 | AlignJustify`, `Copy`), 4-mode image diff (`Columns2 | SlidersHorizontal | Layers | Grid2x2`, `Fit`, `Restore`, `Info`), document preview (`BookOpen | CodeXml`, `Copy Text`), CSV filter (`ListFilter`), folder wall (`Trash2`), revision header (`Branch`, `RotateCcw`, `GitMerge`), file history rows (`Eye`, `RotateCcw`), and commit composer (`Tag`, `Plus`) with clean Lucide icon buttons and hover tooltips.
+  - Truncated long commit summaries in the History Revision header so trailing action icons never overflow off-screen.
+
 ## [0.1.0] - 2026-12-03
 
 ### Highlights

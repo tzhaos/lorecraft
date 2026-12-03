@@ -57,8 +57,9 @@ pub fn start_cjk_warmup(ctx: Context) {
     });
 }
 
-/// Installs the OS CJK fallback font into `ctx` once loaded (idempotent per `Context`).
+/// Installs the OS CJK fallback font and bundled Lucide icon font into `ctx` (idempotent per `Context`).
 pub fn ensure_cjk_installed(ctx: &Context) {
+    craft_icons::ensure_lucide_font_installed(ctx);
     let installed_id = Id::NULL.with("lorecraft_cjk_font_installed");
     let already = ctx.data_mut(|d| d.get_temp::<bool>(installed_id).unwrap_or(false));
     if already {

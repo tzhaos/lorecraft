@@ -1,24 +1,28 @@
 <svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
   <defs>
-    <linearGradient id="bg" x1="80" y1="26" x2="460" y2="486" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#E6ECF7"/><stop offset="1" stop-color="#D5DFEF"/>
+    <linearGradient id="bgS" x1="52" y1="24" x2="460" y2="488" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#4570FF"/>
+      <stop offset="0.55" stop-color="#2745B2"/>
+      <stop offset="1" stop-color="#152563"/>
     </linearGradient>
-    <linearGradient id="rl" x1="26" y1="26" x2="184" y2="486" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#CDD9EE"/><stop offset="1" stop-color="#B9C8E3"/>
+    <linearGradient id="cyanS" x1="240" y1="128" x2="396" y2="232" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#7DD3FC"/>
+      <stop offset="1" stop-color="#22D3EE"/>
     </linearGradient>
-    <clipPath id="cl"><path d="M195.6 26L316.4 26C375.766 26 405.448 26 428.123 37.553C448.068 47.716 464.284 63.932 474.447 83.877C486 106.552 486 136.234 486 195.6L486 316.4C486 375.766 486 405.448 474.447 428.123C464.284 448.068 448.068 464.284 428.123 474.447C405.448 486 375.766 486 316.4 486L195.6 486C136.234 486 106.552 486 83.877 474.447C63.932 464.284 47.716 448.068 37.553 428.123C26 405.448 26 375.766 26 316.4L26 195.6C26 136.234 26 106.552 37.553 83.877C47.716 63.932 63.932 47.716 83.877 37.553C106.552 26 136.234 26 195.6 26Z"/></clipPath>
+    <clipPath id="sqS">
+      <path d="M188 18H324C386 18 417 18 440.5 30C461.2 40.5 478 57.3 488.5 78C500.5 101.5 500.5 132.5 500.5 194.5V317.5C500.5 379.5 500.5 410.5 488.5 434C478 454.7 461.2 471.5 440.5 482C417 494 386 494 324 494H188C126 494 95 494 71.5 482C50.8 471.5 34 454.7 23.5 434C11.5 410.5 11.5 379.5 11.5 317.5V194.5C11.5 132.5 11.5 101.5 23.5 78C34 57.3 50.8 40.5 71.5 30C95 18 126 18 188 18Z"/>
+    </clipPath>
   </defs>
-  <path transform="translate(26 26)" d="M169.6 0L290.4 0C349.766 0 379.448 0 402.123 11.553C422.068 21.716 438.284 37.932 448.447 57.877C460 80.552 460 110.234 460 169.6L460 290.4C460 349.766 460 379.448 448.447 402.123C438.284 422.068 422.068 438.284 402.123 448.447C379.448 460 349.766 460 290.4 460L169.6 460C110.234 460 80.552 460 57.877 448.447C37.932 438.284 21.716 422.068 11.553 402.123C0 379.448 0 349.766 0 290.4L0 169.6C0 110.234 0 80.552 11.553 57.877C21.716 37.932 37.932 21.716 57.877 11.553C80.552 0 110.234 0 169.6 0Z" fill="url(#bg)"/>
-  <g clip-path="url(#cl)">
-    <rect x="26" y="26" width="154" height="460" fill="url(#rl)"/>
-    <line x1="108" y1="126" x2="108" y2="386" stroke="#6E82AD" stroke-width="26" stroke-linecap="round"/>
-    <path d="M108 326 C108 260, 168 256, 224 256" stroke="#2B458F" stroke-width="28" stroke-linecap="round" fill="none"/>
-    <circle cx="108" cy="138" r="32" fill="#2B458F"/>
-    <circle cx="108" cy="326" r="32" fill="#2B458F"/>
-    <circle cx="108" cy="326" r="12" fill="#FFFFFF"/>
-    <rect x="206" y="138" width="222" height="236" rx="46" fill="#FFFFFF"/>
-    <rect x="246" y="182" width="76" height="76" rx="18" fill="#2B458F"/>
-    <rect x="246" y="276" width="142" height="54" rx="16" fill="#243354"/>
+  <g clip-path="url(#sqS)">
+    <rect x="11" y="18" width="490" height="476" fill="url(#bgS)"/>
+    <!-- Optically boosted strokes for crisp 16/20/24/32px readability -->
+    <path d="M168 308C168 220 232 184 338 178" stroke="url(#cyanS)" stroke-width="46" stroke-linecap="round" fill="none"/>
+    <path d="M168 124V324C168 354 192 376 222 376H362" stroke="#FFFFFF" stroke-width="52" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    <circle cx="168" cy="124" r="42" fill="#FFFFFF"/>
+    <circle cx="168" cy="124" r="16" fill="#2745B2"/>
+    <circle cx="350" cy="178" r="48" fill="url(#cyanS)"/>
+    <circle cx="350" cy="178" r="18" fill="#0F2958"/>
+    <circle cx="362" cy="376" r="26" fill="#FFFFFF"/>
+    <path d="M188 24H324C383 24 413 24 435.5 35.5C455 45.5 471 61.5 481 81C492.5 103.5 492.5 133.5 492.5 194.5V317.5C492.5 378.5 492.5 408.5 481 431C471 450.5 455 466.5 435.5 476.5C413 488 383 488 324 488H188C129 488 99 488 76.5 476.5C57 466.5 41 450.5 31 431C19.5 408.5 19.5 378.5 19.5 317.5V194.5C19.5 133.5 19.5 103.5 31 81C41 61.5 57 45.5 76.5 35.5C99 24 129 24 188 24Z" stroke="#FFFFFF" stroke-opacity="0.28" stroke-width="8" fill="none"/>
   </g>
-  <path transform="translate(26 26)" d="M169.6 0L290.4 0C349.766 0 379.448 0 402.123 11.553C422.068 21.716 438.284 37.932 448.447 57.877C460 80.552 460 110.234 460 169.6L460 290.4C460 349.766 460 379.448 448.447 402.123C438.284 422.068 422.068 438.284 402.123 448.447C379.448 460 349.766 460 290.4 460L169.6 460C110.234 460 80.552 460 57.877 448.447C37.932 438.284 21.716 422.068 11.553 402.123C0 379.448 0 349.766 0 290.4L0 169.6C0 110.234 0 80.552 11.553 57.877C21.716 37.932 37.932 21.716 57.877 11.553C80.552 0 110.234 0 169.6 0Z" stroke="#9FB0CF" stroke-width="8" fill="none"/>
 </svg>

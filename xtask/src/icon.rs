@@ -34,6 +34,32 @@ pub fn run_icon_build() -> bool {
     }
 }
 
+/// Renders an arbitrary SVG candidate to a 256px PNG and a multi-size dark+light preview sheet.
+pub fn run_icon_preview(svg_path: &str, out_256: &str, out_sheet: &str) -> bool {
+    match build_icon_preview(svg_path, out_256, out_sheet) {
+        Ok(()) => {
+            eprintln!("Generated {out_256} and {out_sheet}");
+            true
+        }
+        Err(error) => {
+            eprintln!("icon preview error: {error}");
+            false
+        }
+    }
+}
+
+fn build_icon_preview(svg_path: &str, out_256: &str, out_sheet: &str) -> Result<(), String> {
+    let bytes = fs::read(svg_path).map_err(|e| format!("failed to read {svg_path}: {e}"))?;
+    let tree = usvg::Tree::from_data(&bytes, &usvg::Options::default()).map_err(|e| format!("invalid SVG {svg_path}: {e}"))?;
+    let png_256 = render_svg_png(&tree, 256)?;
+    if let Some(parent) = Path::new(out_256).parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("failed to create dir for {out_256}: {e}"))?;
+    }
+    fs::write(out_256, png_256).map_err(|e| format!("failed to write {out_256}: {e}"))?;
+    write_preview_sheet_to(&tree, &tree, out_sheet)?;
+    Ok(())
+}
+
 fn build_icons() -> Result<(), String> {
     let primary_bytes = fs::read(SVG_PRIMARY).map_err(|e| format!("failed to read {SVG_PRIMARY}: {e}"))?;
     let small_bytes = fs::read(SVG_SMALL).map_err(|e| format!("failed to read {SVG_SMALL}: {e}"))?;
@@ -144,12 +170,16 @@ fn encode_ico_png_entries(entries: &[(u32, Vec<u8>)]) -> Result<Vec<u8>, String>
 }
 
 fn write_preview_sheet(primary: &usvg::Tree, small: &usvg::Tree) -> Result<(), String> {
+    write_preview_sheet_to(primary, small, PREVIEW_OUTPUT)
+}
+
+fn write_preview_sheet_to(primary: &usvg::Tree, small: &usvg::Tree, out_path: &str) -> Result<(), String> {
     const W: u32 = 760;
     const H: u32 = 620;
     let mut canvas = vec![0u8; (W * H * 4) as usize];
 
     for y in 0..H {
-        let bg = if y < H / 2 { [28u8, 29, 32, 255] } else { [244u8, 244, 246, 255] };
+        let bg = if y < H / 2 { [26u8, 26, 30, 255] } else { [244u8, 246, 250, 255] };
         for x in 0..W {
             let idx = ((y * W + x) * 4) as usize;
             canvas[idx..idx + 4].copy_from_slice(&bg);
@@ -168,11 +198,11 @@ fn write_preview_sheet(primary: &usvg::Tree, small: &usvg::Tree) -> Result<(), S
         x_cursor += size + 30;
     }
 
-    if let Some(parent) = Path::new(PREVIEW_OUTPUT).parent() {
+    if let Some(parent) = Path::new(out_path).parent() {
         fs::create_dir_all(parent).map_err(|e| format!("failed to create preview dir: {e}"))?;
     }
     let png_bytes = encode_rgba_png(&canvas, W, H)?;
-    fs::write(PREVIEW_OUTPUT, png_bytes).map_err(|e| format!("failed to write {PREVIEW_OUTPUT}: {e}"))?;
+    fs::write(out_path, png_bytes).map_err(|e| format!("failed to write {out_path}: {e}"))?;
     Ok(())
 }
 

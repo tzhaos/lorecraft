@@ -1125,7 +1125,7 @@ dependencies = [
 [[package]]
 name = "craft-encoding"
 version = "0.1.0"
-source = "git+https://github.com/tzhaos/craft-libs-ext?rev=7aa772b6720737e56257049f3e75cc41a857f09b#7aa772b6720737e56257049f3e75cc41a857f09b"
+source = "git+https://github.com/tzhaos/craft-libs-ext?rev=6a19b3c23b3b0a3f8010a6ec4f0ff531ec945849#6a19b3c23b3b0a3f8010a6ec4f0ff531ec945849"
 dependencies = [
  "chardetng",
  "craft-atomic",
@@ -1209,6 +1209,17 @@ dependencies = [
  "unicode-bidi",
  "windows-registry",
  "writeable",
+]
+
+[[package]]
+name = "craft-icons"
+version = "0.1.0"
+source = "git+https://github.com/tzhaos/craft-libs-ext?rev=6a19b3c23b3b0a3f8010a6ec4f0ff531ec945849#6a19b3c23b3b0a3f8010a6ec4f0ff531ec945849"
+dependencies = [
+ "egui",
+ "lucide-icons",
+ "resvg",
+ "tiny-skia",
 ]
 
 [[package]]
@@ -1420,7 +1431,7 @@ dependencies = [
 [[package]]
 name = "craft-preview"
 version = "0.1.0"
-source = "git+https://github.com/tzhaos/craft-libs-ext?rev=7aa772b6720737e56257049f3e75cc41a857f09b#7aa772b6720737e56257049f3e75cc41a857f09b"
+source = "git+https://github.com/tzhaos/craft-libs-ext?rev=6a19b3c23b3b0a3f8010a6ec4f0ff531ec945849#6a19b3c23b3b0a3f8010a6ec4f0ff531ec945849"
 dependencies = [
  "craft-csv",
  "craft-doc-binary",
@@ -1450,7 +1461,7 @@ dependencies = [
 [[package]]
 name = "craft-preview-ui"
 version = "0.1.0"
-source = "git+https://github.com/tzhaos/craft-libs-ext?rev=7aa772b6720737e56257049f3e75cc41a857f09b#7aa772b6720737e56257049f3e75cc41a857f09b"
+source = "git+https://github.com/tzhaos/craft-libs-ext?rev=6a19b3c23b3b0a3f8010a6ec4f0ff531ec945849#6a19b3c23b3b0a3f8010a6ec4f0ff531ec945849"
 dependencies = [
  "craft-preview",
  "craft-syntax",
@@ -1540,7 +1551,7 @@ dependencies = [
 [[package]]
 name = "craft-syntax"
 version = "0.1.0"
-source = "git+https://github.com/tzhaos/craft-libs-ext?rev=7aa772b6720737e56257049f3e75cc41a857f09b#7aa772b6720737e56257049f3e75cc41a857f09b"
+source = "git+https://github.com/tzhaos/craft-libs-ext?rev=6a19b3c23b3b0a3f8010a6ec4f0ff531ec945849#6a19b3c23b3b0a3f8010a6ec4f0ff531ec945849"
 dependencies = [
  "serde",
  "syntect",
@@ -3788,7 +3799,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
 name = "lorecraft"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "craft-ui",
  "lorecraft-ui-egui",
@@ -3796,7 +3807,7 @@ dependencies = [
 
 [[package]]
 name = "lorecraft-backend"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "chrono",
  "serde",
@@ -3807,7 +3818,7 @@ dependencies = [
 
 [[package]]
 name = "lorecraft-cli"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "lorecraft-backend",
  "lorecraft-engine",
@@ -3817,7 +3828,7 @@ dependencies = [
 
 [[package]]
 name = "lorecraft-engine"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "chrono",
  "lorecraft-backend",
@@ -3830,7 +3841,7 @@ dependencies = [
 
 [[package]]
 name = "lorecraft-mcp"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "craft-mcp-server",
  "lorecraft-backend",
@@ -3842,7 +3853,7 @@ dependencies = [
 
 [[package]]
 name = "lorecraft-preview"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "craft-preview",
  "lorecraft-backend",
@@ -3852,13 +3863,14 @@ dependencies = [
 
 [[package]]
 name = "lorecraft-ui-egui"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "chrono",
  "craft-atomic",
  "craft-behavior",
  "craft-docx",
  "craft-i18n",
+ "craft-icons",
  "craft-preview-ui",
  "craft-syntax",
  "craft-theme",
@@ -3882,6 +3894,12 @@ dependencies = [
  "web-time",
  "winit",
 ]
+
+[[package]]
+name = "lucide-icons"
+version = "1.86.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "95d8a5b1f5e99c9e1b270d03dcce6fee5eef487e23493e61657b00b04a5c3f19"
 
 [[package]]
 name = "md-5"
@@ -7241,7 +7259,7 @@ checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
 
 [[package]]
 name = "xtask"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "png",
  "resvg",

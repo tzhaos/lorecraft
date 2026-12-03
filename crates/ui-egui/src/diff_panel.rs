@@ -15,15 +15,15 @@ use lorecraft_backend::{ChangeAction, ConflictResolution, FileHistoryEntry, Revi
 use lorecraft_engine::{ActiveSelection, LoreEngine};
 use lorecraft_preview::{
     BinaryInspection, CellDiffKind, CsvDiffModel, FolderGroup, ImageDiffMode, ImageDiffModel, LineKind, PreviewPayload, RgbaBitmap, TextDiffModel,
-    format_bytes, is_image_path, is_tabular_path, load_thumbnail_bitmap, parent_dir,
+    format_bytes, is_image_path, load_thumbnail_bitmap, parent_dir,
 };
 
 use crate::doc_preview::{DocPreviewState, preview_theme_from_palette, show_document_preview};
 use crate::i18n::{tr, tr_fmt};
-use crate::icons::{Icon, paint_icon};
+use crate::icons::{Icon, paint_file_icon_for_path, paint_folder_icon_for_name, paint_icon};
 use crate::palette::LorePalette;
 use crate::sidebar::format_timestamp_ms;
-use crate::widgets::{centered_row, compact_button, modal_header, modal_scrim, paint_badge_pill, secondary_button};
+use crate::widgets::{centered_row, modal_header, modal_scrim, paint_badge_pill, secondary_button};
 
 /// Filter mode inside the Dataset Folder Thumbnail Wall (`D03`/`L03`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -173,24 +173,15 @@ fn show_history_revision_inspector(
                     let w = ui.available_width();
                     ui.allocate_ui_with_layout(Vec2::new(w, 28.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
                         ui.spacing_mut().item_spacing.x = 8.0;
-                        let ic = if is_image_path(fp) {
-                            Icon::FileImg
-                        } else if is_tabular_path(fp) {
-                            Icon::Table
-                        } else {
-                            Icon::FileCode
-                        };
-                        let (ic_r, _) = ui.allocate_exact_size(Vec2::splat(14.0), Sense::hover());
-                        paint_icon(ui.painter(), ic_r, ic, palette.accent_text);
+                        let (ic_r, _) = ui.allocate_exact_size(Vec2::splat(16.0), Sense::hover());
+                        paint_file_icon_for_path(ui.painter(), ic_r, fp);
                         ui.label(RichText::new(fp).size(12.5).strong().monospace().color(palette.text));
                         if let Some(meta) = file_meta {
                             ui.label(RichText::new(meta).size(11.5).monospace().color(palette.text_muted));
                         }
 
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if toolbar_pill_btn(ui, tr("Restore to Working Tree"), Some((Icon::Refresh, palette.accent_text)), palette.text, palette)
-                                .clicked()
-                            {
+                            if toolbar_icon_btn(ui, Icon::RotateCcw, false, palette.accent_text, tr("Restore to Working Tree"), palette).clicked() {
                                 action = Some(DiffPanelAction::RestoreHistoryFile { revision: revision.to_owned(), file_path: fp.to_owned() });
                             }
                         });
@@ -581,27 +572,33 @@ fn show_revision_header(ui: &mut Ui, detail: &RevisionDetail, revision: &str, pa
         ui.set_width(ui.available_width());
         ui.spacing_mut().item_spacing.y = 7.0;
 
-        // Row 1: `#N` Badge + Commit Summary on left | `New Branch`, `Revert`, `Cherry-pick` on right
+        // Row 1: `#N` Badge + truncated Commit Summary on left | Lucide `New Branch`, `Revert`, `Cherry-pick` on right
         let w = ui.available_width();
         ui.allocate_ui_with_layout(Vec2::new(w, 28.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-            ui.spacing_mut().item_spacing.x = 10.0;
+            ui.spacing_mut().item_spacing.x = 8.0;
             let num_txt = format!("#{}", rev.revision_number);
             let g = ui.painter().layout_no_wrap(num_txt, egui::FontId::monospace(12.0), palette.text);
-            let (br, _) = ui.allocate_exact_size(Vec2::new((g.size().x + 14.0).max(32.0), 22.0), Sense::hover());
+            let badge_w = (g.size().x + 14.0).max(32.0);
+            let (br, _) = ui.allocate_exact_size(Vec2::new(badge_w, 22.0), Sense::hover());
             ui.painter().rect_filled(br, CornerRadius::same(5), palette.chrome_elev);
             ui.painter().rect_stroke(br, CornerRadius::same(5), Stroke::new(1.0, palette.border), egui::StrokeKind::Inside);
             ui.painter().galley(Pos2::new(br.center().x - g.size().x * 0.5, br.center().y - g.size().y * 0.5), g, palette.text);
-            ui.label(RichText::new(rev.summary_line()).size(14.5).strong().color(palette.text));
+
+            let right_btns_w = 28.0 * 3.0 + 6.0 * 2.0 + 12.0;
+            let summary_w = (w - badge_w - right_btns_w - 16.0).max(80.0);
+            ui.allocate_ui_with_layout(Vec2::new(summary_w, 28.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                ui.add(egui::Label::new(RichText::new(rev.summary_line()).size(14.0).strong().color(palette.text)).truncate());
+            });
 
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = 7.0;
-                if toolbar_pill_btn(ui, tr("Cherry-pick"), None, palette.text_sec, palette).clicked() {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                if toolbar_icon_btn(ui, Icon::GitMerge, false, palette.text_sec, tr("Cherry-pick"), palette).clicked() {
                     action = Some(DiffPanelAction::CherryPickRevision(revision.to_owned()));
                 }
-                if toolbar_pill_btn(ui, tr("Revert"), Some((Icon::Refresh, palette.text_sec)), palette.text, palette).clicked() {
+                if toolbar_icon_btn(ui, Icon::RotateCcw, false, palette.text_sec, tr("Revert"), palette).clicked() {
                     action = Some(DiffPanelAction::RevertRevision(revision.to_owned()));
                 }
-                if toolbar_pill_btn(ui, tr("New Branch"), Some((Icon::Branch, palette.text_sec)), palette.text, palette).clicked() {
+                if toolbar_icon_btn(ui, Icon::Branch, false, palette.text_sec, tr("New Branch"), palette).clicked() {
                     action = Some(DiffPanelAction::OpenBranchModal);
                 }
             });
@@ -658,33 +655,20 @@ fn toolbar_pill_btn(ui: &mut Ui, label: &str, icon: Option<(Icon, Color32)>, fg:
 }
 
 pub(crate) fn toolbar_icon_btn(ui: &mut Ui, icon: Icon, active: bool, fg: Color32, tooltip: &str, palette: &LorePalette) -> egui::Response {
-    let (rect, resp) = ui.allocate_exact_size(Vec2::splat(28.0), Sense::click());
+    let (rect, mut resp) = ui.allocate_exact_size(Vec2::splat(28.0), Sense::click());
+    if resp.hovered() {
+        resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
+    }
     let p = ui.painter();
     if active {
         p.rect_filled(rect, CornerRadius::same(6), palette.selected_bg);
         p.rect_stroke(rect, CornerRadius::same(6), Stroke::new(1.0, palette.selected_border), egui::StrokeKind::Inside);
     } else if resp.hovered() {
         p.rect_filled(rect, CornerRadius::same(6), palette.hover_bg);
+        p.rect_stroke(rect, CornerRadius::same(6), Stroke::new(1.0, palette.border), egui::StrokeKind::Inside);
     }
-    paint_icon(p, Rect::from_center_size(rect.center(), Vec2::splat(14.0)), icon, if active { palette.accent_text } else { fg });
+    paint_icon(p, Rect::from_center_size(rect.center(), Vec2::splat(15.0)), icon, if active { palette.accent_text } else { fg });
     resp.on_hover_text(tooltip)
-}
-
-fn toolbar_info_btn(ui: &mut Ui, active: bool, palette: &LorePalette) -> egui::Response {
-    let (rect, resp) = ui.allocate_exact_size(Vec2::splat(28.0), Sense::click());
-    let p = ui.painter();
-    if active {
-        p.rect_filled(rect, CornerRadius::same(6), palette.selected_bg);
-        p.rect_stroke(rect, CornerRadius::same(6), Stroke::new(1.0, palette.selected_border), egui::StrokeKind::Inside);
-    } else if resp.hovered() {
-        p.rect_filled(rect, CornerRadius::same(6), palette.hover_bg);
-    }
-    let col = if active { palette.accent_text } else { palette.text_sec };
-    let c = rect.center();
-    p.circle_stroke(c, 6.5, Stroke::new(1.3, col));
-    p.circle_filled(Pos2::new(c.x, c.y - 2.6), 0.9, col);
-    p.line_segment([Pos2::new(c.x, c.y - 0.5), Pos2::new(c.x, c.y + 3.4)], Stroke::new(1.4, col));
-    resp.on_hover_text(tr("Image info & metadata"))
 }
 
 fn show_text_diff_toolbar(
@@ -701,8 +685,8 @@ fn show_text_diff_toolbar(
         let w = ui.available_width();
         ui.allocate_ui_with_layout(Vec2::new(w, 28.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
-            let (ic_r, _) = ui.allocate_exact_size(Vec2::splat(14.0), Sense::hover());
-            paint_icon(ui.painter(), ic_r, Icon::FileCode, palette.text_sec);
+            let (ic_r, _) = ui.allocate_exact_size(Vec2::splat(16.0), Sense::hover());
+            paint_file_icon_for_path(ui.painter(), ic_r, path);
             ui.label(RichText::new(path).size(13.0).strong().monospace().color(palette.text));
             ui.label(RichText::new(format!("+{}", model.added_lines)).size(11.5).strong().monospace().color(palette.add_fg));
             ui.label(RichText::new(format!("-{}", model.deleted_lines)).size(11.5).strong().monospace().color(palette.del_fg));
@@ -719,13 +703,13 @@ fn show_text_diff_toolbar(
                 if toolbar_icon_btn(ui, Icon::External, false, palette.text_sec, tr("Open in TextCraft"), palette).clicked() {
                     action = Some(DiffPanelAction::OpenExternal(path.to_owned()));
                 }
-                if compact_button(ui, tr("Copy"), Some(54.0), palette).clicked() {
+                if toolbar_icon_btn(ui, Icon::Copy, false, palette.text_sec, tr("Copy"), palette).clicked() {
                     let copied: String =
                         model.unified.iter().filter(|r| r.kind != LineKind::Deleted).map(|r| r.text.as_str()).collect::<Vec<_>>().join("\n");
                     action = Some(DiffPanelAction::CopyToClipboard(copied));
                 }
                 if hunk_count > 0 {
-                    // Compact `< 1 / N >` hunk navigation pill with vector chevrons
+                    // Compact `< 1 / N >` hunk navigation pill with Lucide chevrons
                     let lbl = format!("{} / {hunk_count}", state.active_hunk + 1);
                     let galley = ui.painter().layout_no_wrap(lbl, egui::FontId::monospace(11.0), palette.text_sec);
                     let pill_w = (galley.size().x + 42.0).max(74.0);
@@ -748,15 +732,8 @@ fn show_text_diff_toolbar(
                     }
                     p.rect_stroke(d_rect, CornerRadius::same(7), Stroke::new(1.0, palette.border), egui::StrokeKind::Inside);
 
-                    // Crisp vector left & right chevrons (no Unicode tofu risk)
-                    let lc = prev_r.center();
-                    let chevron_stroke = Stroke::new(1.3, palette.text_sec);
-                    p.line_segment([Pos2::new(lc.x + 2.0, lc.y - 3.5), Pos2::new(lc.x - 1.5, lc.y)], chevron_stroke);
-                    p.line_segment([Pos2::new(lc.x - 1.5, lc.y), Pos2::new(lc.x + 2.0, lc.y + 3.5)], chevron_stroke);
-
-                    let rc = next_r.center();
-                    p.line_segment([Pos2::new(rc.x - 2.0, rc.y - 3.5), Pos2::new(rc.x + 1.5, rc.y)], chevron_stroke);
-                    p.line_segment([Pos2::new(rc.x + 1.5, rc.y), Pos2::new(rc.x - 2.0, rc.y + 3.5)], chevron_stroke);
+                    paint_icon(p, Rect::from_center_size(prev_r.center(), Vec2::splat(13.0)), Icon::ChevronLeft, palette.text_sec);
+                    paint_icon(p, Rect::from_center_size(next_r.center(), Vec2::splat(13.0)), Icon::ChevronRight, palette.text_sec);
 
                     p.galley(
                         Pos2::new(d_rect.center().x - galley.size().x * 0.5, d_rect.center().y - galley.size().y * 0.5),
@@ -773,37 +750,41 @@ fn show_text_diff_toolbar(
                     }
                 }
 
-                // Compact segmented [Split | Unified] track (calm neutral elevated active pill)
-                let split_fg = if state.split_text_diff { palette.text } else { palette.text_muted };
-                let unified_fg = if !state.split_text_diff { palette.text } else { palette.text_muted };
-                let split_g = ui.painter().layout_no_wrap(tr("Split").to_owned(), egui::FontId::proportional(11.5), split_fg);
-                let unified_g = ui.painter().layout_no_wrap(tr("Unified").to_owned(), egui::FontId::proportional(11.5), unified_fg);
-                let left_w = (split_g.size().x + 20.0).ceil().max(50.0);
-                let right_w = (unified_g.size().x + 20.0).ceil().max(56.0);
-                let (seg_r, _) = ui.allocate_exact_size(Vec2::new(left_w + right_w + 4.0, 28.0), Sense::hover());
+                // Compact Lucide 2-icon segmented [Split | Unified] track
+                let cell_w = 28.0;
+                let (seg_r, _) = ui.allocate_exact_size(Vec2::new(cell_w * 2.0 + 4.0, 28.0), Sense::hover());
                 let p = ui.painter();
                 p.rect_filled(seg_r, CornerRadius::same(7), palette.input_bg);
                 p.rect_stroke(seg_r, CornerRadius::same(7), Stroke::new(1.0, palette.border), egui::StrokeKind::Inside);
 
-                let left_r = Rect::from_min_size(Pos2::new(seg_r.min.x + 2.0, seg_r.min.y + 2.0), Vec2::new(left_w, 24.0));
-                let right_r = Rect::from_min_size(Pos2::new(left_r.max.x, seg_r.min.y + 2.0), Vec2::new(right_w, 24.0));
-                let left_resp = ui.interact(left_r, ui.scope_id().with("seg_split"), Sense::click());
-                let right_resp = ui.interact(right_r, ui.scope_id().with("seg_unified"), Sense::click());
+                let left_r = Rect::from_min_size(Pos2::new(seg_r.min.x + 2.0, seg_r.min.y + 2.0), Vec2::new(cell_w, 24.0));
+                let right_r = Rect::from_min_size(Pos2::new(left_r.max.x, seg_r.min.y + 2.0), Vec2::new(cell_w, 24.0));
+                let mut left_resp = ui.interact(left_r, ui.scope_id().with("seg_split"), Sense::click());
+                let mut right_resp = ui.interact(right_r, ui.scope_id().with("seg_unified"), Sense::click());
+                if left_resp.hovered() {
+                    left_resp = left_resp.on_hover_cursor(egui::CursorIcon::PointingHand);
+                }
+                if right_resp.hovered() {
+                    right_resp = right_resp.on_hover_cursor(egui::CursorIcon::PointingHand);
+                }
 
                 let active_r = if state.split_text_diff { left_r } else { right_r };
                 p.rect_filled(active_r, CornerRadius::same(5), palette.chrome_elev);
                 p.rect_stroke(active_r, CornerRadius::same(5), Stroke::new(1.0, palette.border), egui::StrokeKind::Inside);
-                p.galley(Pos2::new(left_r.center().x - split_g.size().x * 0.5, left_r.center().y - split_g.size().y * 0.5), split_g, split_fg);
-                p.galley(
-                    Pos2::new(right_r.center().x - unified_g.size().x * 0.5, right_r.center().y - unified_g.size().y * 0.5),
-                    unified_g,
-                    unified_fg,
-                );
-                if left_resp.clicked() && !state.split_text_diff {
+                if state.split_text_diff && right_resp.hovered() {
+                    p.rect_filled(right_r, CornerRadius::same(5), palette.hover_bg);
+                } else if !state.split_text_diff && left_resp.hovered() {
+                    p.rect_filled(left_r, CornerRadius::same(5), palette.hover_bg);
+                }
+                let split_fg = if state.split_text_diff { palette.accent_text } else { palette.text_muted };
+                let unified_fg = if !state.split_text_diff { palette.accent_text } else { palette.text_muted };
+                paint_icon(p, Rect::from_center_size(left_r.center(), Vec2::splat(14.0)), Icon::Columns2, split_fg);
+                paint_icon(p, Rect::from_center_size(right_r.center(), Vec2::splat(14.0)), Icon::AlignJustify, unified_fg);
+                if left_resp.on_hover_text(tr("Split")).clicked() && !state.split_text_diff {
                     state.split_text_diff = true;
                     action = Some(DiffPanelAction::ToggleSplitMode(true));
                 }
-                if right_resp.clicked() && state.split_text_diff {
+                if right_resp.on_hover_text(tr("Unified")).clicked() && state.split_text_diff {
                     state.split_text_diff = false;
                     action = Some(DiffPanelAction::ToggleSplitMode(false));
                 }
@@ -1090,65 +1071,58 @@ fn show_image_diff_toolbar(
         let w = ui.available_width();
         ui.allocate_ui_with_layout(Vec2::new(w, 28.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
-            let (ic_r, _) = ui.allocate_exact_size(Vec2::splat(14.0), Sense::hover());
-            paint_icon(ui.painter(), ic_r, Icon::FileImg, palette.accent_text);
+            let (ic_r, _) = ui.allocate_exact_size(Vec2::splat(16.0), Sense::hover());
+            paint_file_icon_for_path(ui.painter(), ic_r, path);
             ui.label(RichText::new(path).size(13.0).strong().monospace().color(palette.text));
 
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
-                if toolbar_info_btn(ui, info_open, palette).clicked() {
+                if toolbar_icon_btn(ui, Icon::Info, info_open, palette.text_sec, tr("Image info & metadata"), palette).clicked() {
                     ui.ctx().data_mut(|d| d.insert_temp(info_id, !info_open));
                 }
-                if toolbar_pill_btn(ui, tr("Restore"), Some((Icon::Refresh, palette.text_sec)), palette.text, palette)
-                    .on_hover_text(tr("Restore baseline version"))
-                    .clicked()
-                {
+                if toolbar_icon_btn(ui, Icon::RotateCcw, false, palette.text_sec, tr("Restore baseline version"), palette).clicked() {
                     action =
                         Some(DiffPanelAction::RestoreHistoryFile { revision: engine.head.revision_number.to_string(), file_path: path.to_owned() });
                 }
-                if toolbar_pill_btn(ui, tr("Fit"), None, palette.text_sec, palette).clicked() {
+                if toolbar_icon_btn(ui, Icon::Maximize2, false, palette.text_sec, tr("Fit"), palette).clicked() {
                     state.swipe_ratio = 0.5;
                     state.onion_alpha = 0.5;
                 }
 
-                // Compact 4-mode segmented track (`Side-by-Side | Swipe | Onion | Pixel Diff`, dynamic width for EN/ZH)
+                // Compact 4-mode Lucide icon segmented track (`Side-by-Side | Swipe | Onion | Pixel Diff`)
                 let mode_specs = [
-                    (ImageDiffMode::SideBySide, tr("Side-by-Side"), 72.0f32),
-                    (ImageDiffMode::Swipe, tr("Swipe"), 52.0f32),
-                    (ImageDiffMode::OnionSkin, tr("Onion"), 52.0f32),
-                    (ImageDiffMode::PixelDiff, tr("Pixel Diff"), 72.0f32),
+                    (ImageDiffMode::SideBySide, Icon::Columns2, tr("Side-by-Side")),
+                    (ImageDiffMode::Swipe, Icon::SlidersHorizontal, tr("Swipe")),
+                    (ImageDiffMode::OnionSkin, Icon::Layers, tr("Onion")),
+                    (ImageDiffMode::PixelDiff, Icon::Grid2x2, tr("Pixel Diff")),
                 ];
-                let laid_out: Vec<_> = mode_specs
-                    .iter()
-                    .map(|(mode, label, min_w)| {
-                        let active = state.image_mode == *mode;
-                        let fg = if active { palette.text } else { palette.text_muted };
-                        let galley = ui.painter().layout_no_wrap((*label).to_owned(), egui::FontId::proportional(11.5), fg);
-                        let bw = (galley.size().x + 20.0).ceil().max(*min_w);
-                        (*mode, active, fg, galley, bw)
-                    })
-                    .collect();
-                let seg_w: f32 = laid_out.iter().map(|(_, _, _, _, bw)| *bw).sum::<f32>() + 4.0;
+                let cell_w = 28.0;
+                let seg_w = cell_w * mode_specs.len() as f32 + 4.0;
                 let (seg_r, _) = ui.allocate_exact_size(Vec2::new(seg_w, 28.0), Sense::hover());
                 let p = ui.painter();
                 p.rect_filled(seg_r, CornerRadius::same(7), palette.input_bg);
                 p.rect_stroke(seg_r, CornerRadius::same(7), Stroke::new(1.0, palette.border), egui::StrokeKind::Inside);
 
                 let mut sx = seg_r.min.x + 2.0;
-                for (idx, (mode, active, fg, galley, bw)) in laid_out.into_iter().enumerate() {
-                    let r = Rect::from_min_size(Pos2::new(sx, seg_r.min.y + 2.0), Vec2::new(bw, 24.0));
-                    let resp = ui.interact(r, ui.scope_id().with(("img_mode", idx)), Sense::click());
+                for (idx, (mode, ic, tooltip)) in mode_specs.into_iter().enumerate() {
+                    let active = state.image_mode == mode;
+                    let r = Rect::from_min_size(Pos2::new(sx, seg_r.min.y + 2.0), Vec2::new(cell_w, 24.0));
+                    let mut resp = ui.interact(r, ui.scope_id().with(("img_mode", idx)), Sense::click());
+                    if resp.hovered() {
+                        resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
+                    }
                     if active {
                         p.rect_filled(r, CornerRadius::same(5), palette.chrome_elev);
                         p.rect_stroke(r, CornerRadius::same(5), Stroke::new(1.0, palette.border), egui::StrokeKind::Inside);
                     } else if resp.hovered() {
                         p.rect_filled(r, CornerRadius::same(5), palette.hover_bg);
                     }
-                    p.galley(Pos2::new(r.center().x - galley.size().x * 0.5, r.center().y - galley.size().y * 0.5), galley, fg);
-                    if resp.clicked() {
+                    let fg = if active { palette.accent_text } else { palette.text_muted };
+                    paint_icon(p, Rect::from_center_size(r.center(), Vec2::splat(14.0)), ic, fg);
+                    if resp.on_hover_text(tooltip).clicked() {
                         state.image_mode = mode;
                     }
-                    sx += bw;
+                    sx += cell_w;
                 }
             });
         });
@@ -1334,10 +1308,10 @@ fn show_image_info_drawer(
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 6.0;
-                    if toolbar_pill_btn(ui, tr("History"), Some((Icon::Clock, palette.text_sec)), palette.text, palette).clicked() {
+                    if toolbar_icon_btn(ui, Icon::Clock, false, palette.text_sec, tr("File History"), palette).clicked() {
                         action = Some(DiffPanelAction::LoadFileHistory(path.to_owned()));
                     }
-                    if toolbar_pill_btn(ui, tr("Open"), Some((Icon::External, palette.text_sec)), palette.text, palette).clicked() {
+                    if toolbar_icon_btn(ui, Icon::External, false, palette.text_sec, tr("Open"), palette).clicked() {
                         action = Some(DiffPanelAction::OpenExternal(path.to_owned()));
                     }
                 });
@@ -1760,8 +1734,8 @@ fn show_csv_diff(ui: &mut Ui, path: &str, model: &CsvDiffModel, state: &mut Diff
         let w = ui.available_width();
         ui.allocate_ui_with_layout(Vec2::new(w, 28.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
-            let (ic_r, _) = ui.allocate_exact_size(Vec2::splat(14.0), Sense::hover());
-            paint_icon(ui.painter(), ic_r, Icon::Table, palette.accent_text);
+            let (ic_r, _) = ui.allocate_exact_size(Vec2::splat(16.0), Sense::hover());
+            paint_file_icon_for_path(ui.painter(), ic_r, path);
             ui.label(RichText::new(path).size(13.0).strong().monospace().color(palette.text));
             let cols_s = model.headers.len().to_string();
             let rows_s = model.total_rows.to_string();
@@ -1778,16 +1752,9 @@ fn show_csv_diff(ui: &mut Ui, path: &str, model: &CsvDiffModel, state: &mut Diff
                 if toolbar_icon_btn(ui, Icon::External, false, palette.text_sec, tr("Open externally"), palette).clicked() {
                     action = Some(DiffPanelAction::OpenExternal(path.to_owned()));
                 }
-                let filter_lbl =
+                let filter_tip =
                     if state.csv_changed_only { tr("Show All").to_owned() } else { tr_fmt("Changed Only ({count})", &[("count", &changed_s)]) };
-                let fg = if state.csv_changed_only { palette.on_accent } else { palette.accent_text };
-                let g = ui.painter().layout_no_wrap(filter_lbl, egui::FontId::proportional(11.5), fg);
-                let (fr, f_resp) = ui.allocate_exact_size(Vec2::new(g.size().x + 20.0, 28.0), Sense::click());
-                let p = ui.painter();
-                p.rect_filled(fr, CornerRadius::same(7), if state.csv_changed_only { palette.accent } else { palette.accent_soft });
-                p.rect_stroke(fr, CornerRadius::same(7), Stroke::new(1.0, palette.accent_border), egui::StrokeKind::Inside);
-                p.galley(Pos2::new(fr.center().x - g.size().x * 0.5, fr.center().y - g.size().y * 0.5), g, fg);
-                if f_resp.clicked() {
+                if toolbar_icon_btn(ui, Icon::ListFilter, state.csv_changed_only, palette.text_sec, &filter_tip, palette).clicked() {
                     state.csv_changed_only = !state.csv_changed_only;
                 }
             });
@@ -1926,8 +1893,8 @@ fn show_binary_inspector(ui: &mut Ui, engine: &LoreEngine, info: &BinaryInspecti
                 let w = ui.available_width();
                 ui.allocate_ui_with_layout(Vec2::new(w, 28.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
                     ui.spacing_mut().item_spacing.x = 8.0;
-                    let (ic_r, _) = ui.allocate_exact_size(Vec2::splat(15.0), Sense::hover());
-                    paint_icon(ui.painter(), ic_r, Icon::FileBin, palette.accent_text);
+                    let (ic_r, _) = ui.allocate_exact_size(Vec2::splat(16.0), Sense::hover());
+                    paint_file_icon_for_path(ui.painter(), ic_r, &info.path);
                     ui.label(RichText::new(&info.path).size(13.0).strong().monospace().color(palette.text));
                     if let Some(e) = entry {
                         let (fg, bg) =
@@ -1948,15 +1915,15 @@ fn show_binary_inspector(ui: &mut Ui, engine: &LoreEngine, info: &BinaryInspecti
                     }
 
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.spacing_mut().item_spacing.x = 7.0;
-                        if toolbar_pill_btn(ui, tr("Open"), Some((Icon::External, palette.text_sec)), palette.text, palette).clicked() {
+                        ui.spacing_mut().item_spacing.x = 6.0;
+                        if toolbar_icon_btn(ui, Icon::External, false, palette.text_sec, tr("Open"), palette).clicked() {
                             action = Some(DiffPanelAction::OpenExternal(info.path.clone()));
                         }
-                        if toolbar_pill_btn(ui, tr("History"), Some((Icon::Clock, palette.text_sec)), palette.text_sec, palette).clicked() {
+                        if toolbar_icon_btn(ui, Icon::Clock, false, palette.text_sec, tr("File History"), palette).clicked() {
                             action = Some(DiffPanelAction::LoadFileHistory(info.path.clone()));
                         }
                         if info.new_size.is_some()
-                            && toolbar_pill_btn(ui, tr("View as Text"), Some((Icon::FileCode, palette.accent_text)), palette.text, palette).clicked()
+                            && toolbar_icon_btn(ui, Icon::FileCode, false, palette.accent_text, tr("View as Text"), palette).clicked()
                         {
                             action = Some(DiffPanelAction::ForceTextPreview(info.path.clone()));
                         }
@@ -2101,8 +2068,8 @@ fn show_folder_header(ui: &mut Ui, group: &FolderGroup, palette: &LorePalette) -
         let w = ui.available_width();
         ui.allocate_ui_with_layout(Vec2::new(w, 28.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
-            let (ic_r, _) = ui.allocate_exact_size(Vec2::splat(16.0), Sense::hover());
-            paint_icon(ui.painter(), ic_r, Icon::Folder, palette.accent_text);
+            let (ic_r, _) = ui.allocate_exact_size(Vec2::splat(17.0), Sense::hover());
+            paint_folder_icon_for_name(ui.painter(), ic_r, &group.dir, true);
             ui.label(RichText::new(dir_label).size(14.0).strong().monospace().color(palette.text));
             ui.label(
                 RichText::new(tr_fmt("{count} files · {size}", &[("count", &count_str), ("size", &size_str)]))
@@ -2113,7 +2080,7 @@ fn show_folder_header(ui: &mut Ui, group: &FolderGroup, palette: &LorePalette) -
 
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
-                if toolbar_pill_btn(ui, tr("Discard"), None, palette.del_fg, palette).clicked() {
+                if toolbar_icon_btn(ui, Icon::Trash2, false, palette.del_fg, tr("Discard"), palette).clicked() {
                     let paths: Vec<String> = group.entries.iter().map(|e| e.path.clone()).collect();
                     action = Some(DiffPanelAction::ResetFolderFiles(paths));
                 }
@@ -2181,14 +2148,7 @@ fn show_folder_card(
         let draw_r = fit_image_rect_tight(thumb_r, tex.size_vec2(), 4.0);
         p.image(tex.id(), draw_r, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
     } else {
-        let ic = if is_image_path(&entry.path) {
-            Icon::FileImg
-        } else if is_tabular_path(&entry.path) {
-            Icon::Table
-        } else {
-            Icon::FileBin
-        };
-        paint_icon(p, Rect::from_center_size(thumb_r.center(), Vec2::splat(28.0)), ic, palette.text_muted);
+        paint_file_icon_for_path(p, Rect::from_center_size(thumb_r.center(), Vec2::splat(32.0)), &entry.path);
     }
 
     // Top-left interactive staged checkbox overlay (via `ui.interact` so horizontal cursor stays at `r.max.x`!)
@@ -2425,9 +2385,9 @@ fn show_file_history_row(ui: &mut Ui, item: &FileHistoryEntry, file_path: &str, 
     let row_h = 56.0;
     let (rect, row_resp) = ui.allocate_exact_size(Vec2::new(row_w, row_h), Sense::hover());
 
-    // Reserve fixed 134px on the right for two centered buttons (`Open` + `Restore`)
-    let btn_w = 56.0;
-    let btn_h = 26.0;
+    // Reserve fixed 74px on the right for two centered Lucide icon buttons (`Open` + `Restore`)
+    let btn_w = 28.0;
+    let btn_h = 28.0;
     let btn_gap = 6.0;
     let restore_rect = Rect::from_min_size(Pos2::new(rect.max.x - 12.0 - btn_w, rect.center().y - btn_h * 0.5), Vec2::new(btn_w, btn_h));
     let open_rect = Rect::from_min_size(Pos2::new(restore_rect.min.x - btn_gap - btn_w, rect.center().y - btn_h * 0.5), Vec2::new(btn_w, btn_h));
@@ -2485,8 +2445,8 @@ fn show_file_history_row(ui: &mut Ui, item: &FileHistoryEntry, file_path: &str, 
         palette.text_muted,
     );
 
-    // Paint mathematically centered `Open` & `Restore` buttons
-    for (r, resp, lbl) in [(open_rect, &open_resp, tr("Open")), (restore_rect, &restore_resp, tr("Restore"))] {
+    // Paint mathematically centered Lucide icon buttons (`Eye` Open & `RotateCcw` Restore)
+    for (r, resp, ic) in [(open_rect, &open_resp, Icon::Eye), (restore_rect, &restore_resp, Icon::RotateCcw)] {
         if resp.hovered() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
         }
@@ -2497,17 +2457,16 @@ fn show_file_history_row(ui: &mut Ui, item: &FileHistoryEntry, file_path: &str, 
             Stroke::new(1.0, if resp.hovered() { palette.accent_border } else { palette.border }),
             egui::StrokeKind::Inside,
         );
-        let g = p.layout_no_wrap(lbl.to_owned(), egui::FontId::proportional(11.5), palette.text);
-        p.galley(Pos2::new((r.center().x - g.size().x * 0.5).round(), (r.center().y - g.size().y * 0.5).round()), g, palette.text);
+        paint_icon(p, Rect::from_center_size(r.center(), Vec2::splat(14.0)), ic, if resp.hovered() { palette.accent_text } else { palette.text_sec });
     }
 
     if !summary.is_empty() {
         row_resp.on_hover_text(&item.message);
     }
 
-    if open_resp.clicked() {
+    if open_resp.on_hover_text(tr("Open")).clicked() {
         action = Some(DiffPanelAction::SelectHistoryFile { revision: item.revision.clone(), file_path: file_path.to_owned() });
-    } else if restore_resp.clicked() {
+    } else if restore_resp.on_hover_text(tr("Restore")).clicked() {
         action = Some(DiffPanelAction::RestoreHistoryFile { revision: item.revision.clone(), file_path: file_path.to_owned() });
     }
     action

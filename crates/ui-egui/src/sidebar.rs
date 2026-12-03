@@ -6,10 +6,9 @@ use chrono::{DateTime, Local};
 use egui::{Color32, CornerRadius, Frame, Margin, Pos2, Rect, RichText, Sense, Stroke, Ui, Vec2};
 use lorecraft_backend::{ChangeAction, RevisionSummary, StatusEntry};
 use lorecraft_engine::{ActiveSelection, DagRowLayout, LoreEngine, SidebarTab};
-use lorecraft_preview::{is_image_path, is_tabular_path};
 
 use crate::i18n::{tr, tr_fmt};
-use crate::icons::{CheckState, Icon, intent_checkbox, paint_icon, ui_icon};
+use crate::icons::{CheckState, Icon, intent_checkbox, paint_icon, ui_file_icon, ui_folder_icon, ui_icon};
 use crate::palette::LorePalette;
 use crate::widgets::centered_row;
 
@@ -395,7 +394,7 @@ fn render_folder_row(
                 action = Some(if chk == CheckState::Checked { SidebarAction::UnstagePaths(paths) } else { SidebarAction::StagePaths(paths) });
             }
 
-            ui_icon(ui, Icon::Folder, 14.0, palette.text_sec);
+            ui_folder_icon(ui, &group.dir, !collapsed, 15.0);
             let dir_lbl = format!("{}/", group.dir);
             let max_dir_w = (ui.available_width() - 28.0).max(40.0);
             let dir_resp = ui.allocate_ui_with_layout(Vec2::new(max_dir_w, 20.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
@@ -445,8 +444,7 @@ fn render_status_row(
                     action = Some(if entry.staged { SidebarAction::UnstagePaths(paths) } else { SidebarAction::StagePaths(paths) });
                 }
 
-                let (f_icon, f_col) = file_icon_for_path(&entry.path, palette);
-                ui_icon(ui, f_icon, 13.5, f_col);
+                ui_file_icon(ui, &entry.path, 15.0);
 
                 let display_name = match indent {
                     RowIndent::TreeChild => entry.path.rsplit_once('/').map_or(entry.path.as_str(), |(_, f)| f),
@@ -498,21 +496,6 @@ fn render_status_row(
     });
 
     action
-}
-
-fn file_icon_for_path(path: &str, palette: &LorePalette) -> (Icon, Color32) {
-    if is_image_path(path) {
-        (Icon::FileImg, palette.accent_text)
-    } else if is_tabular_path(path) {
-        (Icon::Table, palette.accent_text)
-    } else {
-        let ext = std::path::Path::new(path).extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
-        if matches!(ext.as_str(), "safetensors" | "pt" | "pth" | "uasset" | "umap" | "fbx" | "glb" | "parquet" | "h5" | "bin") {
-            (Icon::FileBin, palette.meta_fg)
-        } else {
-            (Icon::FileCode, palette.text_sec)
-        }
-    }
 }
 
 fn show_commit_composer(ui: &mut Ui, engine: &LoreEngine, state: &mut SidebarState, palette: &LorePalette) -> Option<SidebarAction> {
@@ -581,7 +564,7 @@ fn show_commit_composer(ui: &mut Ui, engine: &LoreEngine, state: &mut SidebarSta
             }
             centered_row(ui, 24.0, |ui| {
                 ui.spacing_mut().item_spacing.x = 5.0;
-                let add_btn_w = 44.0;
+                let add_btn_w = 24.0;
                 let inputs_w = (ui.available_width() - add_btn_w - 10.0).max(120.0);
                 let key_w = (inputs_w * 0.44).max(56.0);
                 let val_w = (inputs_w - key_w).max(64.0);
@@ -589,13 +572,15 @@ fn show_commit_composer(ui: &mut Ui, engine: &LoreEngine, state: &mut SidebarSta
                 let key_resp = ui.add(egui::TextEdit::singleline(&mut state.new_meta_key).hint_text(tr("key")).desired_width(key_w));
                 let val_resp = ui.add(egui::TextEdit::singleline(&mut state.new_meta_val).hint_text(tr("value")).desired_width(val_w));
                 let enter_submit = (key_resp.lost_focus() || val_resp.lost_focus()) && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                let add_g = ui.painter().layout_no_wrap(tr("Add").to_owned(), egui::FontId::proportional(11.0), palette.text);
-                let (add_r, add_resp) = ui.allocate_exact_size(Vec2::new(add_btn_w, 22.0), Sense::click());
+                let (add_r, mut add_resp) = ui.allocate_exact_size(Vec2::splat(24.0), Sense::click());
+                if add_resp.hovered() {
+                    add_resp = add_resp.on_hover_cursor(egui::CursorIcon::PointingHand);
+                }
                 ui.painter().rect_filled(add_r, CornerRadius::same(5), if add_resp.hovered() { palette.hover_bg } else { palette.chrome_elev });
                 ui.painter().rect_stroke(add_r, CornerRadius::same(5), Stroke::new(1.0, palette.border), egui::StrokeKind::Inside);
-                ui.painter().galley(Pos2::new(add_r.center().x - add_g.size().x * 0.5, add_r.center().y - add_g.size().y * 0.5), add_g, palette.text);
+                paint_icon(ui.painter(), Rect::from_center_size(add_r.center(), Vec2::splat(13.0)), Icon::Plus, palette.text);
 
-                if (add_resp.clicked() || enter_submit) && !state.new_meta_key.trim().is_empty() {
+                if (add_resp.on_hover_text(tr("Add")).clicked() || enter_submit) && !state.new_meta_key.trim().is_empty() {
                     state.metadata_pairs.push((state.new_meta_key.trim().to_owned(), state.new_meta_val.trim().to_owned()));
                     state.new_meta_key.clear();
                     state.new_meta_val.clear();
@@ -605,7 +590,7 @@ fn show_commit_composer(ui: &mut Ui, engine: &LoreEngine, state: &mut SidebarSta
 
         ui.add_space(8.0);
 
-        // Single clean action bar: Left = Amend + subtle Metadata toggle; Right = centered Commit CTA
+        // Single clean action bar: Left = Amend + Lucide Tag icon button; Right = centered Commit CTA
         let can_commit = !state.commit_summary.trim().is_empty() && (state.amend_latest || staged > 0);
         let staged_s = staged.to_string();
         let btn_text = if state.amend_latest {
@@ -629,20 +614,33 @@ fn show_commit_composer(ui: &mut Ui, engine: &LoreEngine, state: &mut SidebarSta
                 state.amend_latest = !state.amend_latest;
             }
 
-            // Quiet optional Lore `--metadata` toggle (collapsed by default)
-            ui.add_space(4.0);
-            let meta_lbl = if state.metadata_pairs.is_empty() {
-                tr("Metadata").to_owned()
-            } else {
-                format!("{} ({})", tr("Metadata"), state.metadata_pairs.len())
-            };
-            let meta_fg = if kv_add_open || !state.metadata_pairs.is_empty() { palette.text_sec } else { palette.text_muted };
-            let mg = ui.painter().layout_no_wrap(meta_lbl, egui::FontId::proportional(11.5), meta_fg);
-            let (mr, mresp) = ui.allocate_exact_size(Vec2::new(mg.size().x + 10.0, 24.0), Sense::click());
-            if mresp.hovered() || kv_add_open {
-                ui.painter().rect_filled(mr, CornerRadius::same(5), palette.hover_bg);
+            // Quiet optional Lore `--metadata` Lucide Tag icon button (collapsed by default)
+            ui.add_space(2.0);
+            let meta_active = kv_add_open || !state.metadata_pairs.is_empty();
+            let meta_w = if state.metadata_pairs.is_empty() { 26.0 } else { 38.0 };
+            let (mr, mut mresp) = ui.allocate_exact_size(Vec2::new(meta_w, 26.0), Sense::click());
+            if mresp.hovered() {
+                mresp = mresp.on_hover_cursor(egui::CursorIcon::PointingHand);
             }
-            ui.painter().galley(Pos2::new((mr.center().x - mg.size().x * 0.5).round(), (mr.center().y - mg.size().y * 0.5).round()), mg, meta_fg);
+            if meta_active {
+                ui.painter().rect_filled(mr, CornerRadius::same(6), palette.selected_bg);
+                ui.painter().rect_stroke(mr, CornerRadius::same(6), Stroke::new(1.0, palette.selected_border), egui::StrokeKind::Inside);
+            } else if mresp.hovered() {
+                ui.painter().rect_filled(mr, CornerRadius::same(6), palette.hover_bg);
+            }
+            let icon_col = if meta_active { palette.accent_text } else { palette.text_muted };
+            if state.metadata_pairs.is_empty() {
+                paint_icon(ui.painter(), Rect::from_center_size(mr.center(), Vec2::splat(14.0)), Icon::Tag, icon_col);
+            } else {
+                paint_icon(ui.painter(), Rect::from_center_size(Pos2::new(mr.min.x + 12.0, mr.center().y), Vec2::splat(13.0)), Icon::Tag, icon_col);
+                ui.painter().text(
+                    Pos2::new(mr.max.x - 10.0, mr.center().y),
+                    egui::Align2::CENTER_CENTER,
+                    state.metadata_pairs.len().to_string(),
+                    egui::FontId::monospace(10.5),
+                    icon_col,
+                );
+            }
             if mresp.on_hover_text(tr("Optional Lore revision metadata (--metadata key=value)")).clicked() {
                 kv_add_open = !kv_add_open;
             }
