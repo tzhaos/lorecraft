@@ -7,13 +7,13 @@ use craft_preview_ui::{
     DiffPaneMeta, PreviewLabels, PreviewTheme, PreviewViewState, show_document_content, show_pptx_visual_diff, show_sheet_visual_diff,
     show_word_visual_diff_with_meta,
 };
-use craft_shell_ui::{ChipStyle, paint_hairline, paint_hairline_chip, segmented_toggle};
-use egui::{Frame, Margin, RichText, Sense, Ui, Vec2};
+use craft_shell_ui::{ChipStyle, paint_hairline, paint_hairline_chip};
+use egui::{CornerRadius, CursorIcon, Frame, Margin, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Ui, Vec2};
 use lorecraft_preview::DocumentModel;
 
 use crate::diff_panel::{DiffPanelAction, DiffPanelState, show_embedded_text_diff, toolbar_icon_btn};
 use crate::i18n::tr;
-use crate::icons::{Icon, paint_file_icon_for_path};
+use crate::icons::{Icon, paint_file_icon_for_path, paint_icon};
 use crate::palette::LorePalette;
 
 /// Active view mode for the document inspector.
@@ -209,20 +209,40 @@ fn show_doc_toolbar(
 }
 
 fn show_doc_mode_toggle(ui: &mut Ui, mode: &mut DocViewMode, has_visual: bool, has_text: bool, palette: &LorePalette) {
-    let mut modes: Vec<DocViewMode> = Vec::with_capacity(3);
-    let mut labels: Vec<&str> = Vec::with_capacity(3);
+    let mut items: Vec<(DocViewMode, Icon, &str, &str)> = Vec::with_capacity(3);
     if has_visual {
-        modes.push(DocViewMode::VisualDiff);
-        labels.push(tr("Visual Diff"));
+        items.push((DocViewMode::VisualDiff, Icon::Columns2, tr("Visual Diff"), "doc_mode_vdiff"));
     }
-    modes.push(DocViewMode::Preview);
-    labels.push(tr("Preview"));
+    items.push((DocViewMode::Preview, Icon::BookOpen, tr("Preview"), "doc_mode_preview"));
     if has_text {
-        modes.push(DocViewMode::TextDiff);
-        labels.push(tr("Text"));
+        items.push((DocViewMode::TextDiff, Icon::CodeXml, tr("Text Diff"), "doc_mode_tdiff"));
     }
-    let active_idx = modes.iter().position(|&m| m == *mode).unwrap_or(0);
-    if let Some(next) = segmented_toggle(ui, "doc_mode_seg", &labels, active_idx, &palette.suite) {
-        *mode = modes[next];
+
+    let cell_w = 26.0;
+    let total_w = cell_w * items.len() as f32 + 4.0;
+    let (seg_r, _) = ui.allocate_exact_size(Vec2::new(total_w, 24.0), Sense::hover());
+    let p = ui.painter();
+    p.rect_filled(seg_r, CornerRadius::same(6), palette.suite.chip);
+    p.rect_stroke(seg_r, CornerRadius::same(6), Stroke::new(1.0, palette.suite.border), StrokeKind::Inside);
+
+    for (idx, (item_mode, icon, tip, id_salt)) in items.into_iter().enumerate() {
+        let cell_r = Rect::from_min_size(Pos2::new(seg_r.min.x + 2.0 + idx as f32 * cell_w, seg_r.min.y + 2.0), Vec2::new(cell_w, 20.0));
+        let mut resp = ui.interact(cell_r, ui.scope_id().with(id_salt), Sense::click());
+        if resp.hovered() {
+            resp = resp.on_hover_cursor(CursorIcon::PointingHand);
+        }
+        let active = *mode == item_mode;
+        if active {
+            let thumb_bg = if palette.is_dark { palette.suite.selected } else { palette.suite.panel };
+            p.rect_filled(cell_r, CornerRadius::same(4), thumb_bg);
+            p.rect_stroke(cell_r, CornerRadius::same(4), Stroke::new(1.0, palette.suite.accent_border), StrokeKind::Inside);
+        } else if resp.hovered() {
+            p.rect_filled(cell_r, CornerRadius::same(4), palette.suite.hover);
+        }
+        let fg = if active { palette.suite.accent_text } else { palette.suite.text_muted };
+        paint_icon(p, Rect::from_center_size(cell_r.center(), Vec2::splat(13.0)), icon, fg);
+        if resp.on_hover_text(tip).clicked() {
+            *mode = item_mode;
+        }
     }
 }

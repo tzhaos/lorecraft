@@ -389,3 +389,9 @@
 	Restore Version	恢复此版本
 	{count} items · {staged} staged	{count} 项 · 已暂存 {staged}
 	{commits} commits · {branches} branches	{commits} 条提交 · {branches} 个分支
+	Filter by status or file type	按变更状态或文件类型筛选
+	Filter	筛选条件
+	Reset	重置
+	Change Status	变更状态
+	Staged only	仅已暂存
+	File Types	文件类型

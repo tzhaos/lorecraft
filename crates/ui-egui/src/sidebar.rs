@@ -3,8 +3,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, Local};
-use craft_shell_ui::{CRAFT_FOOTER_H, ChipStyle, IslandFooterSpec, inverted_filter_chip, paint_hairline_chip, show_island_footer, underline_tabs};
-use egui::{Color32, CornerRadius, CursorIcon, Frame, Margin, Pos2, Rect, RichText, Sense, Stroke, Ui, Vec2};
+use craft_shell_ui::{CRAFT_FOOTER_H, ChipStyle, IslandFooterSpec, dropdown_frame, inverted_filter_chip, paint_hairline_chip, show_island_footer};
+use egui::{Color32, CornerRadius, CursorIcon, Frame, Margin, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Ui, Vec2};
 use lorecraft_backend::{ChangeAction, RevisionSummary, StatusEntry};
 use lorecraft_engine::{ActiveSelection, DagRowLayout, LoreEngine, SidebarTab};
 
@@ -13,47 +13,58 @@ use crate::icons::{CheckState, Icon, intent_checkbox, paint_icon, ui_file_icon, 
 use crate::palette::LorePalette;
 use crate::widgets::centered_row;
 
-/// Category filter chip in the Changes sidebar (`V5-L01`: All / Docs / Images / Code).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum SidebarFileFilter {
-    #[default]
-    All,
-    Docs,
-    Images,
-    Code,
+/// Full multi-dimensional filter state controlled from the sidebar Filter Popover.
+#[derive(Clone, Debug, Default)]
+pub struct SidebarFilterSpec {
+    pub popover_open: bool,
+    pub popover_anchor: Pos2,
+    pub actions: Vec<ChangeAction>,
+    pub staged_only: bool,
+    pub extensions: BTreeSet<String>,
 }
 
-impl SidebarFileFilter {
-    fn matches(self, path: &str) -> bool {
-        if self == Self::All {
-            return true;
+impl SidebarFilterSpec {
+    #[must_use]
+    pub fn is_active(&self) -> bool {
+        !self.actions.is_empty() || self.staged_only || !self.extensions.is_empty()
+    }
+
+    pub fn clear(&mut self) {
+        self.actions.clear();
+        self.staged_only = false;
+        self.extensions.clear();
+    }
+
+    fn toggle_action(&mut self, action: ChangeAction) {
+        if let Some(pos) = self.actions.iter().position(|&a| a == action) {
+            self.actions.remove(pos);
+        } else {
+            self.actions.push(action);
         }
-        let ext = path.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
-        match self {
-            Self::All => true,
-            Self::Docs => matches!(ext.as_str(), "docx" | "doc" | "rtf" | "pptx" | "xlsx" | "xls" | "ods" | "pdf" | "md" | "markdown" | "txt"),
-            Self::Images => matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "webp" | "gif" | "bmp" | "tif" | "tiff" | "svg" | "psd"),
-            Self::Code => matches!(
-                ext.as_str(),
-                "rs" | "py"
-                    | "ts"
-                    | "tsx"
-                    | "js"
-                    | "jsx"
-                    | "json"
-                    | "toml"
-                    | "yaml"
-                    | "yml"
-                    | "csv"
-                    | "sh"
-                    | "ps1"
-                    | "c"
-                    | "cpp"
-                    | "h"
-                    | "go"
-                    | "java"
-            ),
+    }
+
+    fn matches(&self, entry: &StatusEntry, query: &str) -> bool {
+        if self.staged_only && !entry.staged {
+            return false;
         }
+        if !self.actions.is_empty() && !self.actions.contains(&entry.action) {
+            return false;
+        }
+        if !self.extensions.is_empty() {
+            let ext = file_ext_key(&entry.path);
+            if !self.extensions.contains(&ext) {
+                return false;
+            }
+        }
+        query.is_empty() || entry.path.to_ascii_lowercase().contains(query)
+    }
+}
+
+fn file_ext_key(path: &str) -> String {
+    let fname = path.rsplit('/').next().unwrap_or(path);
+    match fname.rsplit_once('.') {
+        Some((_, ext)) if !ext.is_empty() => format!(".{}", ext.to_ascii_lowercase()),
+        _ => "(no ext)".to_owned(),
     }
 }
 
@@ -61,7 +72,7 @@ impl SidebarFileFilter {
 #[derive(Clone, Debug)]
 pub struct SidebarState {
     pub tab: SidebarTab,
-    pub file_filter: SidebarFileFilter,
+    pub filter: SidebarFilterSpec,
     pub filter_query: String,
     pub group_by_folder: bool,
     pub collapsed_folders: BTreeSet<String>,
@@ -79,7 +90,7 @@ impl Default for SidebarState {
     fn default() -> Self {
         Self {
             tab: SidebarTab::Changes,
-            file_filter: SidebarFileFilter::All,
+            filter: SidebarFilterSpec::default(),
             filter_query: String::new(),
             group_by_folder: true,
             collapsed_folders: BTreeSet::new(),
@@ -111,7 +122,7 @@ pub enum SidebarAction {
     RefreshHistory,
 }
 
-/// Renders the floating left sidebar island (`Changes` | `History`) aligned 1:1 with `V5-L01` / `V5-D01` / `V5-L04`.
+/// Renders the floating left sidebar island (`Changes` | `History`) with a tactile segmented switch header.
 pub fn show_sidebar(
     ui: &mut Ui,
     engine: &LoreEngine,
@@ -122,16 +133,11 @@ pub fn show_sidebar(
     let mut action = None;
     ui.spacing_mut().item_spacing.y = 0.0;
 
-    // 1. Suite-standard 36px underline tab bar (`V5-L01`: 更改 | 历史)
-    let active_tab = if state.tab == SidebarTab::Changes { 0 } else { 1 };
-    if let Some(next_tab) = underline_tabs(ui, "lorecraft_sidebar_tabs", &[tr("Changes"), tr("History")], active_tab, &palette.suite) {
-        if next_tab == 0 {
-            state.tab = SidebarTab::Changes;
-        } else {
-            state.tab = SidebarTab::History;
-            action = Some(SidebarAction::RefreshHistory);
-        }
+    // 1. Tactile 38px Segmented Switch Header (`[更改 N | 历史]`, aligned flush with right island's 38px header)
+    if show_sidebar_tab_switch(ui, engine.status_entries.len(), &mut state.tab, palette) {
+        action = Some(SidebarAction::RefreshHistory);
     }
+    paint_hairline(ui, palette.divider);
 
     match state.tab {
         SidebarTab::Changes => {
@@ -140,6 +146,7 @@ pub fn show_sidebar(
             }
         }
         SidebarTab::History => {
+            state.filter.popover_open = false;
             if let Some(a) = show_history_sidebar(ui, engine, state, palette) {
                 action = Some(a);
             }
@@ -149,15 +156,83 @@ pub fn show_sidebar(
     action
 }
 
-fn kv_add_open_id() -> egui::Id {
-    egui::Id::NULL.with("lorecraft_kv_add_open")
+fn show_sidebar_tab_switch(ui: &mut Ui, change_count: usize, active_tab: &mut SidebarTab, palette: &LorePalette) -> bool {
+    let mut switched_to_history = false;
+    Frame::new().inner_margin(Margin::symmetric(10, 5)).show(ui, |ui| {
+        let track_w = ui.available_width().max(120.0);
+        let (track_r, _) = ui.allocate_exact_size(Vec2::new(track_w, 27.0), Sense::hover());
+        let p = ui.painter();
+        p.rect_filled(track_r, CornerRadius::same(7), palette.suite.chip);
+        p.rect_stroke(track_r, CornerRadius::same(7), Stroke::new(1.0, palette.suite.border), StrokeKind::Inside);
+
+        let half_w = (track_w - 4.0) * 0.5;
+        let c_rect = Rect::from_min_size(Pos2::new(track_r.min.x + 2.0, track_r.min.y + 2.0), Vec2::new(half_w, 23.0));
+        let h_rect = Rect::from_min_size(Pos2::new(c_rect.max.x, track_r.min.y + 2.0), Vec2::new(half_w, 23.0));
+        let mut c_resp = ui.interact(c_rect, ui.scope_id().with("sb_tab_changes"), Sense::click());
+        let mut h_resp = ui.interact(h_rect, ui.scope_id().with("sb_tab_history"), Sense::click());
+        if c_resp.hovered() {
+            c_resp = c_resp.on_hover_cursor(CursorIcon::PointingHand);
+        }
+        if h_resp.hovered() {
+            h_resp = h_resp.on_hover_cursor(CursorIcon::PointingHand);
+        }
+
+        let thumb_bg = if palette.is_dark { palette.suite.selected } else { palette.suite.panel };
+        let c_active = *active_tab == SidebarTab::Changes;
+        if c_active {
+            p.rect_filled(c_rect, CornerRadius::same(5), thumb_bg);
+            p.rect_stroke(c_rect, CornerRadius::same(5), Stroke::new(1.0, palette.suite.accent_border), StrokeKind::Inside);
+        } else if c_resp.hovered() {
+            p.rect_filled(c_rect, CornerRadius::same(5), palette.hover_bg);
+        }
+        let c_fg = if c_active { palette.accent_text } else { palette.text_sec };
+        let c_lbl = p.layout_no_wrap(tr("Changes").to_owned(), egui::FontId::proportional(11.5), c_fg);
+        let cnt_txt = change_count.to_string();
+        let cnt_w = (cnt_txt.len() as f32 * 6.5 + 12.0).max(20.0);
+        let c_group_w = c_lbl.size().x + 6.0 + cnt_w;
+        let cx = (c_rect.center().x - c_group_w * 0.5).round();
+        p.galley(Pos2::new(cx, (c_rect.center().y - c_lbl.size().y * 0.5).round()), c_lbl.clone(), c_fg);
+        let pill_r = Rect::from_min_size(Pos2::new(cx + c_lbl.size().x + 6.0, (c_rect.center().y - 7.5).round()), Vec2::new(cnt_w, 15.0));
+        paint_hairline_chip(
+            p,
+            pill_r,
+            &cnt_txt,
+            ChipStyle {
+                fg: if c_active { palette.accent_text } else { palette.text_muted },
+                bg: if c_active { palette.accent_soft } else { palette.suite.panel },
+                border: if c_active { palette.accent_border } else { palette.divider },
+                dot: None,
+                mono: true,
+                font_size: 9.5,
+            },
+        );
+        if c_resp.clicked() && !c_active {
+            *active_tab = SidebarTab::Changes;
+        }
+
+        let h_active = *active_tab == SidebarTab::History;
+        if h_active {
+            p.rect_filled(h_rect, CornerRadius::same(5), thumb_bg);
+            p.rect_stroke(h_rect, CornerRadius::same(5), Stroke::new(1.0, palette.suite.accent_border), StrokeKind::Inside);
+        } else if h_resp.hovered() {
+            p.rect_filled(h_rect, CornerRadius::same(5), palette.hover_bg);
+        }
+        let h_fg = if h_active { palette.accent_text } else { palette.text_sec };
+        let h_lbl = p.layout_no_wrap(tr("History").to_owned(), egui::FontId::proportional(11.5), h_fg);
+        let h_group_w = 12.0 + 5.0 + h_lbl.size().x;
+        let hx = (h_rect.center().x - h_group_w * 0.5).round();
+        paint_icon(p, Rect::from_min_size(Pos2::new(hx, (h_rect.center().y - 6.0).round()), Vec2::splat(12.0)), Icon::Clock, h_fg);
+        p.galley(Pos2::new(hx + 17.0, (h_rect.center().y - h_lbl.size().y * 0.5).round()), h_lbl, h_fg);
+        if h_resp.clicked() && !h_active {
+            *active_tab = SidebarTab::History;
+            switched_to_history = true;
+        }
+    });
+    switched_to_history
 }
 
-fn entry_matches_filters(entry: &StatusEntry, filter: SidebarFileFilter, query: &str) -> bool {
-    if !filter.matches(&entry.path) {
-        return false;
-    }
-    query.is_empty() || entry.path.to_ascii_lowercase().contains(query)
+fn kv_add_open_id() -> egui::Id {
+    egui::Id::NULL.with("lorecraft_kv_add_open")
 }
 
 fn show_changes_sidebar(ui: &mut Ui, engine: &LoreEngine, state: &mut SidebarState, palette: &LorePalette) -> Option<SidebarAction> {
@@ -165,33 +240,18 @@ fn show_changes_sidebar(ui: &mut Ui, engine: &LoreEngine, state: &mut SidebarSta
     let total = engine.status_entries.len();
     let staged = engine.staged_count();
 
-    // 2. Inverted monochrome filter chips (`全部 / 文档 / 图片 / 代码`) + crisp 26px search bar (`V5-L01`)
+    // 2. Single Lean Row: Search input + real Filter Icon Popover button + Refresh Icon button (ZERO hardcoded chip clutter!)
     Frame::new().inner_margin(Margin { left: 10, right: 10, top: 8, bottom: 6 }).show(ui, |ui| {
-        ui.spacing_mut().item_spacing.y = 6.0;
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 6.0;
-            for (kind, lbl) in [
-                (SidebarFileFilter::All, tr("All")),
-                (SidebarFileFilter::Docs, tr("Docs")),
-                (SidebarFileFilter::Images, tr("Images")),
-                (SidebarFileFilter::Code, tr("Code")),
-            ] {
-                if inverted_filter_chip(ui, lbl, state.file_filter == kind, &palette.suite).clicked() {
-                    state.file_filter = kind;
-                }
-            }
-        });
-
         centered_row(ui, 26.0, |ui| {
-            ui.spacing_mut().item_spacing.x = 6.0;
-            let search_w = (ui.available_width() - 26.0 - 6.0).max(120.0);
+            ui.spacing_mut().item_spacing.x = 5.0;
+            let search_w = (ui.available_width() - 26.0 * 2.0 - 10.0).max(100.0);
             Frame::new()
                 .fill(palette.suite.chip)
                 .stroke(Stroke::new(1.0, palette.suite.border))
                 .corner_radius(CornerRadius::same(6))
                 .inner_margin(Margin::symmetric(8, 0))
                 .show(ui, |ui| {
-                    ui.set_width((search_w - 16.0).max(80.0));
+                    ui.set_width((search_w - 16.0).max(72.0));
                     ui.spacing_mut().interact_size.y = 18.0;
                     centered_row(ui, 26.0, |ui| {
                         ui_icon(ui, Icon::Search, 11.5, palette.text_muted);
@@ -207,6 +267,34 @@ fn show_changes_sidebar(ui: &mut Ui, engine: &LoreEngine, state: &mut SidebarSta
                     });
                 });
 
+            // Real Filter Icon button -> opens multi-dimensional Filter Popover (Status + Staged + Dynamic Extensions)
+            let filter_active = state.filter.is_active() || state.filter.popover_open;
+            let (flt_rect, mut flt_resp) = ui.allocate_exact_size(Vec2::splat(26.0), Sense::click());
+            if flt_resp.hovered() {
+                flt_resp = flt_resp.on_hover_cursor(CursorIcon::PointingHand);
+            }
+            let fp = ui.painter();
+            if filter_active {
+                fp.rect_filled(flt_rect, CornerRadius::same(6), palette.selected_bg);
+                fp.rect_stroke(flt_rect, CornerRadius::same(6), Stroke::new(1.0, palette.accent_border), StrokeKind::Inside);
+            } else if flt_resp.hovered() {
+                fp.rect_filled(flt_rect, CornerRadius::same(6), palette.hover_bg);
+                fp.rect_stroke(flt_rect, CornerRadius::same(6), Stroke::new(1.0, palette.border), StrokeKind::Inside);
+            }
+            paint_icon(
+                fp,
+                Rect::from_center_size(flt_rect.center(), Vec2::splat(13.0)),
+                Icon::ListFilter,
+                if filter_active { palette.accent_text } else { palette.text_sec },
+            );
+            if state.filter.is_active() {
+                fp.circle_filled(Pos2::new(flt_rect.max.x - 4.5, flt_rect.min.y + 4.5), 2.5, palette.accent);
+            }
+            if flt_resp.on_hover_text(tr("Filter by status or file type")).clicked() {
+                state.filter.popover_open = !state.filter.popover_open;
+                state.filter.popover_anchor = Pos2::new(flt_rect.min.x, flt_rect.max.y + 4.0);
+            }
+
             let (scan_rect, mut scan_resp) = ui.allocate_exact_size(Vec2::splat(26.0), Sense::click());
             if scan_resp.hovered() {
                 scan_resp = scan_resp.on_hover_cursor(CursorIcon::PointingHand);
@@ -214,7 +302,7 @@ fn show_changes_sidebar(ui: &mut Ui, engine: &LoreEngine, state: &mut SidebarSta
             let sp = ui.painter();
             if scan_resp.hovered() {
                 sp.rect_filled(scan_rect, CornerRadius::same(6), palette.hover_bg);
-                sp.rect_stroke(scan_rect, CornerRadius::same(6), Stroke::new(1.0, palette.border), egui::StrokeKind::Inside);
+                sp.rect_stroke(scan_rect, CornerRadius::same(6), Stroke::new(1.0, palette.border), StrokeKind::Inside);
             }
             paint_icon(
                 sp,
@@ -227,6 +315,10 @@ fn show_changes_sidebar(ui: &mut Ui, engine: &LoreEngine, state: &mut SidebarSta
             }
         });
     });
+
+    if state.filter.popover_open {
+        show_sidebar_filter_popover(ui.ctx(), engine, &mut state.filter, palette);
+    }
 
     // 3. Scrollable File Tree / List occupying all space above pinned Composer + 26px Island Footer
     let kv_add_open = ui.ctx().data_mut(|d| d.get_temp::<bool>(kv_add_open_id()).unwrap_or(state.show_meta_input));
@@ -249,7 +341,7 @@ fn show_changes_sidebar(ui: &mut Ui, engine: &LoreEngine, state: &mut SidebarSta
         } else if state.group_by_folder {
             for group in engine.folder_groups.iter().filter(|g| is_root_dir(&g.dir)) {
                 for entry in &group.entries {
-                    if !entry_matches_filters(entry, state.file_filter, &query) {
+                    if !state.filter.matches(entry, &query) {
                         continue;
                     }
                     if let Some(a) = render_status_row(ui, entry, &engine.selection, palette, RowIndent::TreeRoot) {
@@ -259,8 +351,8 @@ fn show_changes_sidebar(ui: &mut Ui, engine: &LoreEngine, state: &mut SidebarSta
             }
 
             for group in engine.folder_groups.iter().filter(|g| !is_root_dir(&g.dir)) {
-                let matching: Vec<&StatusEntry> = group.entries.iter().filter(|e| entry_matches_filters(e, state.file_filter, &query)).collect();
-                if matching.is_empty() && (state.file_filter != SidebarFileFilter::All || !group.dir.to_ascii_lowercase().contains(&query)) {
+                let matching: Vec<&StatusEntry> = group.entries.iter().filter(|e| state.filter.matches(e, &query)).collect();
+                if matching.is_empty() && (state.filter.is_active() || !group.dir.to_ascii_lowercase().contains(&query)) {
                     continue;
                 }
                 let collapsed = state.collapsed_folders.contains(&group.dir);
@@ -278,7 +370,7 @@ fn show_changes_sidebar(ui: &mut Ui, engine: &LoreEngine, state: &mut SidebarSta
             }
         } else {
             for entry in &engine.status_entries {
-                if !entry_matches_filters(entry, state.file_filter, &query) {
+                if !state.filter.matches(entry, &query) {
                     continue;
                 }
                 if let Some(a) = render_status_row(ui, entry, &engine.selection, palette, RowIndent::Flat) {
@@ -290,7 +382,7 @@ fn show_changes_sidebar(ui: &mut Ui, engine: &LoreEngine, state: &mut SidebarSta
 
     paint_hairline(ui, palette.divider);
 
-    // 4. Flat hairline Commit Composer (`V5-L01`: NO nested card-in-card!)
+    // 4. Flat hairline Commit Composer
     if let Some(a) = show_commit_composer(ui, engine, state, palette) {
         action = Some(a);
     }
@@ -302,6 +394,101 @@ fn show_changes_sidebar(ui: &mut Ui, engine: &LoreEngine, state: &mut SidebarSta
     }
 
     action
+}
+
+fn show_sidebar_filter_popover(ctx: &egui::Context, engine: &LoreEngine, filter: &mut SidebarFilterSpec, palette: &LorePalette) {
+    if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+        filter.popover_open = false;
+        return;
+    }
+
+    let mut exts: BTreeSet<String> = BTreeSet::new();
+    for entry in &engine.status_entries {
+        exts.insert(file_ext_key(&entry.path));
+    }
+
+    let popup_w = 248.0;
+    let screen = ctx.content_rect();
+    let x = (filter.popover_anchor.x - popup_w + 26.0).clamp(10.0, (screen.max.x - popup_w - 10.0).max(10.0));
+    let y = filter.popover_anchor.y.max(80.0);
+
+    let area_resp = egui::Area::new(egui::Id::NULL.with("lorecraft_sidebar_filter_popover"))
+        .order(egui::Order::Foreground)
+        .fade_in(false)
+        .fixed_pos(Pos2::new(x, y))
+        .show(ctx, |ui| {
+            dropdown_frame(&palette.suite).show(ui, |ui| {
+                ui.set_width(popup_w);
+                ui.spacing_mut().item_spacing.y = 8.0;
+
+                centered_row(ui, 20.0, |ui| {
+                    ui.label(RichText::new(tr("Filter")).size(11.0).strong().color(palette.text));
+                    if filter.is_active() {
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if ui
+                                .add(egui::Label::new(RichText::new(tr("Reset")).size(10.5).color(palette.accent_text)).sense(Sense::click()))
+                                .on_hover_cursor(CursorIcon::PointingHand)
+                                .clicked()
+                            {
+                                filter.clear();
+                            }
+                        });
+                    }
+                });
+
+                paint_hairline(ui, palette.divider);
+
+                // Section 1: Change Status
+                ui.label(RichText::new(tr("Change Status")).size(10.0).color(palette.text_muted));
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing = Vec2::new(5.0, 5.0);
+                    for (act, lbl) in
+                        [(ChangeAction::Add, tr("Added")), (ChangeAction::Modify, tr("Modified")), (ChangeAction::Delete, tr("Deleted"))]
+                    {
+                        let sel = filter.actions.contains(&act);
+                        if inverted_filter_chip(ui, lbl, sel, &palette.suite).clicked() {
+                            filter.toggle_action(act);
+                        }
+                    }
+                    if inverted_filter_chip(ui, tr("Staged only"), filter.staged_only, &palette.suite).clicked() {
+                        filter.staged_only = !filter.staged_only;
+                    }
+                });
+
+                // Section 2: Dynamic File Extensions discovered in this working tree
+                if !exts.is_empty() {
+                    paint_hairline(ui, palette.divider);
+                    ui.label(RichText::new(tr("File Types")).size(10.0).color(palette.text_muted));
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing = Vec2::new(5.0, 5.0);
+                        for ext in &exts {
+                            let sel = filter.extensions.contains(ext);
+                            if inverted_filter_chip(ui, ext, sel, &palette.suite).clicked() {
+                                if sel {
+                                    filter.extensions.remove(ext);
+                                } else {
+                                    filter.extensions.insert(ext.clone());
+                                }
+                            }
+                        }
+                    });
+                }
+            });
+        });
+
+    let clicked_outside = ctx.input(|i| {
+        if !i.pointer.primary_pressed() {
+            return false;
+        }
+        let Some(pos) = i.pointer.interact_pos() else {
+            return false;
+        };
+        let trigger_r = Rect::from_min_size(Pos2::new(filter.popover_anchor.x - 2.0, filter.popover_anchor.y - 32.0), Vec2::splat(30.0));
+        !area_resp.response.rect.contains(pos) && !trigger_r.contains(pos)
+    });
+    if clicked_outside {
+        filter.popover_open = false;
+    }
 }
 
 fn show_changes_island_footer(ui: &mut Ui, total: usize, staged: usize, group_by_folder: bool, palette: &LorePalette) -> bool {
