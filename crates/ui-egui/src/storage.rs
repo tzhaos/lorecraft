@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use craft_theme::{AppDefaults, ComponentSet, ContrastChoice, ModeChoice, Size, ThemeId, ThemePair};
 use craft_theme_store::{SelectionChange, Store, StoreOptions, SuiteDir};
 use craft_ui::runtime::env::RootEnv;
+use craft_updater::UpdatePrefs;
 use serde::{Deserialize, Serialize};
 
 const MAX_RECENT_REPOS: usize = 12;
@@ -21,6 +22,7 @@ pub struct LoreCraftConfig {
     pub split_text_diff: bool,
     pub prefer_light_mode: bool,
     pub language: String,
+    pub update_prefs: UpdatePrefs,
 }
 
 impl Default for LoreCraftConfig {
@@ -35,6 +37,7 @@ impl Default for LoreCraftConfig {
             split_text_diff: true,
             prefer_light_mode: true,
             language: "system".to_owned(),
+            update_prefs: UpdatePrefs::default(),
         }
     }
 }

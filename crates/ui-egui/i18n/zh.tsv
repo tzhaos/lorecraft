@@ -395,3 +395,68 @@
 	Change Status	变更状态
 	Staged only	仅已暂存
 	File Types	文件类型
+
+# In-App Updater
+	Updates	软件更新
+	Check for Updates...	检查更新...
+	Software Updates	软件更新
+	Multi-threaded resumable downloads with SHA-256 verification and automatic rollback.	支持多线程断点续传、SHA-256 完整性校验与失败自动回滚。
+	Download Concurrency	下载并发线程数
+	Parallel HTTP Range connections used when downloading release packages.	下载更新包时使用的并行 HTTP Range 分片连接数。
+	Include Pre-releases	接收预发布版本
+	Offer beta and release-candidate builds when checking GitHub Releases.	检查 GitHub Releases 时包含 Beta 与候选发布版本。
+	HTTPS Download Mirror (Optional)	HTTPS 下载镜像前缀（可选）
+	Optional HTTPS proxy prefix for GitHub release assets. Checksums always verify against GitHub.	用于加速 GitHub 发行资产下载的 HTTPS 镜像前缀；校验和始终以 GitHub 官方元数据为准。
+	Update Complete	更新已完成
+	LoreCraft has been updated to {version}.	LoreCraft 已成功更新至 {version}。
+	LoreCraft is now running {version}.	当前正在运行 LoreCraft {version}。
+	Update Rolled Back	更新已回滚
+	Update Available	发现新版本
+	LoreCraft {version} is available to download.	发现新版本 LoreCraft {version}，可立即下载。
+	Update Ready	更新已就绪
+	LoreCraft {version} is verified and ready to install on restart.	LoreCraft {version} 已通过校验，重启应用即可完成安装。
+	Update Download Failed	更新下载失败
+	Update Check Failed	检查更新失败
+	GitHub Rate Limited	GitHub 请求频率受限
+	Try again in a few minutes.	请几分钟后再试。
+	Check for Updates	检查更新
+	Open Log	查看日志
+	Open Releases	打开发布页
+	Automatic Updates Ready	应用内更新已就绪
+	Check GitHub Releases for newer LoreCraft builds.	从 GitHub Releases 检查最新的 LoreCraft 发行版本。
+	Releases	发布页
+	Checking for Updates...	正在检查更新...
+	Querying GitHub Releases metadata.	正在查询 GitHub Releases 版本元数据。
+	Checking...	检查中...
+	You're Up to Date	已是最新版本
+	You are running the latest available LoreCraft release.	当前已是最新可用的 LoreCraft 发行版本。
+	Check Again	重新检查
+	Managed by ArtCraft Launcher	由 ArtCraft 启动器托管
+	Updates are pinned to channel: {channel}.	更新通道已锁定为：{channel}。
+	Download Update	下载更新
+	Release Notes	更新日志
+	LoreCraft {version} Available	发现新版本 LoreCraft {version}
+	Download in background with multi-threaded resume and SHA-256 verification.	后台多线程断点下载并进行 SHA-256 完整性校验。
+	Download the installer manually from GitHub Releases.	请前往 GitHub Releases 手动下载安装包。
+	Download Paused · {version}	下载已暂停 · {version}
+	Resume	继续下载
+	LoreCraft {version} Ready to Install	LoreCraft {version} 已就绪
+	SHA-256 verified. Restart LoreCraft to swap in the new version safely.	SHA-256 校验通过，重启 LoreCraft 即可安全替换并启动新版本。
+	Restart to Update	重启并更新
+	GitHub API rate limit reached. Try again later or open Releases directly.	已触发 GitHub API 速率限制，请稍后重试或直接打开发布页。
+	Retry	重试
+	Retry Download	重试下载
+	Retry Check	重新检查
+	Update Failed	更新失败
+	Preparing {version}...	正在准备 {version}...
+	Resolving download server and SHA-256 checksums.	正在解析下载源与官方 SHA-256 校验和。
+	Downloading LoreCraft {version}	正在下载 LoreCraft {version}
+	Pause	暂停
+	Verifying {version}...	正在校验 {version}...
+	Validating SHA-256 checksum against official GitHub metadata.	正在对照 GitHub 官方元数据校验文件 SHA-256。
+	Staging {version}...	正在准备安装 {version}...
+	Preparing transactional self-update helper with rollback guard.	正在准备带自动回滚保护的事务式更新程序。
+	Portable ZIP	便携版 ZIP
+	Windows MSI	Windows MSI 安装包
+	Dev / External	开发版 / 外部管理
+	Reconnecting · {version}	正在重连 · {version}

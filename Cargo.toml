@@ -29,12 +29,13 @@ lorecraft-mcp = { path = "crates/mcp" }
 lorecraft-ui-egui = { path = "crates/ui-egui" }
 
 # Shared Craft extension crates — single pinned rev (tzhaos/craft-libs-ext)
-craft-encoding = { git = "https://github.com/tzhaos/craft-libs-ext", rev = "12781e8030b55da9c92f8f765eb8050725616730", version = "=0.1.0" }
-craft-icons = { git = "https://github.com/tzhaos/craft-libs-ext", rev = "12781e8030b55da9c92f8f765eb8050725616730", version = "=0.1.0" }
-craft-syntax = { git = "https://github.com/tzhaos/craft-libs-ext", rev = "12781e8030b55da9c92f8f765eb8050725616730", version = "=0.1.0" }
-craft-preview = { git = "https://github.com/tzhaos/craft-libs-ext", rev = "12781e8030b55da9c92f8f765eb8050725616730", version = "=0.1.0" }
-craft-preview-ui = { git = "https://github.com/tzhaos/craft-libs-ext", rev = "12781e8030b55da9c92f8f765eb8050725616730", version = "=0.1.0" }
-craft-shell-ui = { git = "https://github.com/tzhaos/craft-libs-ext", rev = "12781e8030b55da9c92f8f765eb8050725616730", version = "=0.1.0" }
+craft-encoding = { git = "https://github.com/tzhaos/craft-libs-ext", rev = "c25f185ef7013a4fa8989fe43737d69d6adc8b22", version = "=0.1.0" }
+craft-icons = { git = "https://github.com/tzhaos/craft-libs-ext", rev = "c25f185ef7013a4fa8989fe43737d69d6adc8b22", version = "=0.1.0" }
+craft-syntax = { git = "https://github.com/tzhaos/craft-libs-ext", rev = "c25f185ef7013a4fa8989fe43737d69d6adc8b22", version = "=0.1.0" }
+craft-preview = { git = "https://github.com/tzhaos/craft-libs-ext", rev = "c25f185ef7013a4fa8989fe43737d69d6adc8b22", version = "=0.1.0" }
+craft-preview-ui = { git = "https://github.com/tzhaos/craft-libs-ext", rev = "c25f185ef7013a4fa8989fe43737d69d6adc8b22", version = "=0.1.0" }
+craft-shell-ui = { git = "https://github.com/tzhaos/craft-libs-ext", rev = "c25f185ef7013a4fa8989fe43737d69d6adc8b22", version = "=0.1.0" }
+craft-updater = { git = "https://github.com/tzhaos/craft-libs-ext", rev = "c25f185ef7013a4fa8989fe43737d69d6adc8b22", version = "=0.1.0" }
 
 # ArtCraft shared libraries — single pinned main rev (storytold/craft-libs)
 craft-atomic = { git = "https://github.com/storytold/craft-libs", rev = "b35f1f64f39dd05f98aba784dae7ea4dc79d9277", version = "=0.1.0" }

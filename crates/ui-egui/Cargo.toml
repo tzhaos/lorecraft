@@ -26,6 +26,7 @@ craft-syntax = { workspace = true }
 craft-theme = { workspace = true }
 craft-theme-store = { workspace = true }
 craft-ui = { workspace = true, features = ["app", "system_fonts"] }
+craft-updater = { workspace = true }
 craft-window = { workspace = true }
 dirs = { workspace = true }
 eframe = { workspace = true }

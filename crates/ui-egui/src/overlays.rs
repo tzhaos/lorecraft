@@ -56,6 +56,7 @@ pub enum OverlayAction {
     ToggleTheme,
     ToggleLanguage,
     ToggleNotifications,
+    CheckForUpdates,
 }
 
 /// Renders the anchored Repository Switcher dropdown directly beneath the titlebar repo breadcrumb.
@@ -337,6 +338,7 @@ pub fn show_command_palette(ctx: &egui::Context, state: &mut CommandPaletteState
         ("Rescan Working Tree", "Ctrl+R", || OverlayAction::FullScan),
         ("Toggle Light / Dark Theme", "Ctrl+Shift+T", || OverlayAction::ToggleTheme),
         ("Switch Language (English / 简体中文)", "", || OverlayAction::ToggleLanguage),
+        ("Check for Updates...", "", || OverlayAction::CheckForUpdates),
         ("Open Settings", "Ctrl+,", || OverlayAction::OpenSurface(WorkspaceSurface::Settings)),
     ];
 

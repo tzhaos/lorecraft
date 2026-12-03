@@ -860,6 +860,14 @@ fn main() -> ExitCode {
     }
     driver.app_mut().set_overlays_for_automation(false, false);
 
+    // 26: Simplified Chinese Light Settings → Updates (Shared craft-updater + craft-shell-ui)
+    driver.set_mode(ModeChoice::Light);
+    driver.set_settings_section(SettingsSection::Updates);
+    if let Err(e) = driver.capture_png(&out_dir.join("26_zh_light_settings_updates.png")) {
+        eprintln!("capture 26 failed: {e}");
+        return ExitCode::FAILURE;
+    }
+
     eprintln!("Captured LoreCraft v5 QA screenshots in {}", out_dir.display());
     ExitCode::SUCCESS
 }

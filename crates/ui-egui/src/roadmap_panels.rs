@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use craft_shell_ui::{SettingsNavItem, settings_option_pill, show_settings_shell};
+use craft_shell_ui::{SettingsNavItem, UpdateUiAction, settings_option_pill, show_settings_shell};
 use craft_theme::{ContrastChoice, ModeChoice};
 use egui::{Color32, CornerRadius, Frame, Margin, Pos2, Rect, RichText, Sense, Stroke, Ui, Vec2};
 use lorecraft_backend::SparseViewRule;
@@ -14,6 +14,7 @@ use crate::i18n::{LanguagePref, tr, tr_fmt};
 use crate::icons::{CheckState, Icon, intent_checkbox, ui_icon};
 use crate::palette::LorePalette;
 use crate::storage::LoreCraftConfig;
+use crate::updater::LoreUpdater;
 use crate::widgets::{accent_subtle_button, centered_row, compact_button, danger_button, primary_button, secondary_button};
 
 /// Active tab inside the unified Repository Sheet (`V3-P02` / `V3-P03`).
@@ -35,7 +36,7 @@ impl RepoTab {
     }
 }
 
-/// Section navigation inside the 5-section Settings Workbench (`V3-P04`).
+/// Section navigation inside the 6-section Settings Workbench (`V3-P04`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum SettingsSection {
     #[default]
@@ -43,6 +44,7 @@ pub enum SettingsSection {
     LoreEngine,
     DiffPreview,
     AiMcp,
+    Updates,
     About,
 }
 
@@ -53,6 +55,7 @@ impl SettingsSection {
             Self::LoreEngine => tr("Lore Engine"),
             Self::DiffPreview => tr("Diff & Preview"),
             Self::AiMcp => tr("AI & MCP"),
+            Self::Updates => tr("Updates"),
             Self::About => tr("About"),
         }
     }
@@ -113,6 +116,8 @@ pub enum PanelAction {
     SetLanguage(LanguagePref),
     SaveSettings,
     ReprobeEnvironment,
+    UpdaterAction(UpdateUiAction),
+    UpdatePrefsChanged,
 }
 
 fn badge_pill(ui: &mut Ui, label: &str, fg: Color32, bg: Color32, border: Option<Color32>) {
@@ -736,28 +741,51 @@ fn settings_row(ui: &mut Ui, title: &str, desc: &str, divider_above: bool, palet
     ui.add_space(12.0);
 }
 
+/// Active appearance selections passed into [`show_settings_workbench`].
+#[derive(Clone, Copy, Debug)]
+pub struct SettingsThemeSelection {
+    pub mode: ModeChoice,
+    pub contrast: ContrastChoice,
+}
+
 /// Renders the suite-shared two-column Settings Shell (`V5-P01`) centered on the continuous floor.
 pub fn show_settings_workbench(
     ui: &mut Ui,
     state: &mut PanelsState,
     config: &mut LoreCraftConfig,
     engine: &LoreEngine,
-    active_mode: ModeChoice,
-    active_contrast: ContrastChoice,
+    updater: &mut LoreUpdater,
+    theme: SettingsThemeSelection,
     palette: &LorePalette,
 ) -> Option<PanelAction> {
     let mut action = None;
-    let sections =
-        [SettingsSection::Appearance, SettingsSection::LoreEngine, SettingsSection::DiffPreview, SettingsSection::AiMcp, SettingsSection::About];
+    let sections = [
+        SettingsSection::Appearance,
+        SettingsSection::LoreEngine,
+        SettingsSection::DiffPreview,
+        SettingsSection::AiMcp,
+        SettingsSection::Updates,
+        SettingsSection::About,
+    ];
     let nav_items: Vec<SettingsNavItem<'_>> = sections.iter().map(|s| SettingsNavItem { label: s.label() }).collect();
     let active_idx = sections.iter().position(|&s| s == state.settings_section).unwrap_or(0);
 
     let (picked, close_clicked) = show_settings_shell(ui, tr("Settings"), &nav_items, active_idx, &palette.suite, |ui| {
         action = match state.settings_section {
-            SettingsSection::Appearance => show_settings_appearance(ui, active_mode, active_contrast, palette),
+            SettingsSection::Appearance => show_settings_appearance(ui, theme.mode, theme.contrast, palette),
             SettingsSection::LoreEngine => show_settings_engine(ui, config, engine, palette),
             SettingsSection::DiffPreview => show_settings_diff_preview(ui, config, palette),
             SettingsSection::AiMcp => show_settings_ai_mcp(ui, state, engine, palette),
+            SettingsSection::Updates => {
+                let outcome = updater.show_settings(ui, &mut config.update_prefs, palette);
+                if let Some(act) = outcome.action {
+                    Some(PanelAction::UpdaterAction(act))
+                } else if outcome.prefs_changed {
+                    Some(PanelAction::UpdatePrefsChanged)
+                } else {
+                    None
+                }
+            }
             SettingsSection::About => show_settings_about(ui, engine, palette),
         };
     });

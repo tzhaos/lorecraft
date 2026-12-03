@@ -16,6 +16,7 @@ pub mod palette;
 pub mod roadmap_panels;
 pub mod sidebar;
 pub mod storage;
+pub mod updater;
 pub mod welcome;
 pub mod widgets;
 pub mod workers;
@@ -50,9 +51,12 @@ use crate::overlays::{
     BranchModalState, CommandPaletteState, OverlayAction, RepoSwitcherState, show_branch_modal, show_command_palette, show_repo_switcher,
 };
 use crate::palette::LorePalette;
-use crate::roadmap_panels::{PanelAction, PanelsState, RepoTab, show_repository_sheet, show_settings_workbench};
+use crate::roadmap_panels::{
+    PanelAction, PanelsState, RepoTab, SettingsSection, SettingsThemeSelection, show_repository_sheet, show_settings_workbench,
+};
 use crate::sidebar::{SidebarAction, SidebarState, show_sidebar};
 use crate::storage::{LoreCraftConfig, SuiteThemeBridge, default_config_path, load_config, save_config};
+use crate::updater::LoreUpdater;
 use crate::welcome::{CreateWizardState, WelcomeAction, show_create_wizard, show_welcome_hub};
 use crate::workers::{AsyncTaskRunner, NoticeLevel, NotificationCenter, WorkerEvent};
 
@@ -86,11 +90,11 @@ pub fn app_spec() -> AppSpec {
     AppSpec::new(APP_ID, APP_TITLE, Defaults::new(DEFAULT_WINDOW, MIN_WINDOW)).frame(frame)
 }
 
-struct NativeShellDriver<A> {
-    app: A,
+struct NativeShellDriver {
+    app: LoreCraftApp,
 }
 
-impl<A: ShellApp> eframe::App for NativeShellDriver<A> {
+impl eframe::App for NativeShellDriver {
     fn raw_input_hook(&mut self, ctx: &egui::Context, _: &mut egui::RawInput) {
         craft_ui::shell::embed::before_input(ctx, |output| {
             self.app.output(output);
@@ -110,6 +114,10 @@ impl<A: ShellApp> eframe::App for NativeShellDriver<A> {
     fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
         craft_ui::shell::embed::before_ui(ui.ctx(), frame);
         self.app.ui(ui);
+    }
+
+    fn on_exit(&mut self) {
+        self.app.on_exit();
     }
 
     fn clear_color(&self, visuals: &egui::Visuals) -> [f32; 4] {
@@ -182,6 +190,7 @@ pub struct LoreCraftApp {
     watcher: Option<RepoWatcher>,
     runner: AsyncTaskRunner,
     notifications: NotificationCenter,
+    updater: LoreUpdater,
     sidebar: SidebarState,
     sidebar_width: f32,
     history_files_width: f32,
@@ -224,6 +233,8 @@ impl LoreCraftApp {
         let sidebar = SidebarState { group_by_folder: config.group_by_folder, ..SidebarState::default() };
         let mut diff_panel = DiffPanelState::default();
         diff_panel.split_text_diff = config.split_text_diff;
+        let disable_auto_update = launch.isolated || cfg!(feature = "snapshot");
+        let updater = LoreUpdater::new(config.update_prefs.clone(), disable_auto_update);
         let now = Instant::now();
 
         let mut app = Self {
@@ -236,6 +247,7 @@ impl LoreCraftApp {
             watcher: None,
             runner: AsyncTaskRunner::default(),
             notifications: NotificationCenter::default(),
+            updater,
             sidebar,
             sidebar_width: 282.0,
             history_files_width: 246.0,
@@ -674,7 +686,26 @@ impl LoreCraftApp {
                 self.notifications.push(NoticeLevel::Success, tr("Settings Saved"), tr("Applied LoreCraft preferences"));
             }
             PanelAction::ReprobeEnvironment => self.run_engine(EngineCommand::ProbeEnvironment),
+            PanelAction::UpdaterAction(act) => self.handle_updater_action(ctx, act),
+            PanelAction::UpdatePrefsChanged => {
+                self.updater.set_prefs(self.config.update_prefs.clone());
+                self.persist_config();
+            }
         }
+    }
+
+    fn handle_updater_action(&mut self, ctx: &egui::Context, action: craft_shell_ui::UpdateUiAction) {
+        if self.updater.handle_action(ctx, action) {
+            self.persist_config();
+            self.updater.on_exit();
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+    }
+
+    /// Persists config and spawns any staged post-exit update helper.
+    pub fn on_exit(&mut self) {
+        self.persist_config();
+        self.updater.on_exit();
     }
 
     fn handle_overlay_action(&mut self, ctx: &egui::Context, action: OverlayAction) {
@@ -712,6 +743,11 @@ impl LoreCraftApp {
                 self.persist_config();
             }
             OverlayAction::ToggleNotifications => self.notifications.open = !self.notifications.open,
+            OverlayAction::CheckForUpdates => {
+                self.panels.settings_section = SettingsSection::Updates;
+                self.switch_surface(WorkspaceSurface::Settings);
+                self.updater.check_now(ctx);
+            }
         }
     }
 }
@@ -733,12 +769,12 @@ impl ShellApp for LoreCraftApp {
             self.last_watcher_poll = now;
             self.poll_watcher();
         }
-        let interval = if self.runner.is_busy() { Duration::from_millis(120) } else { WATCHER_POLL_INTERVAL };
+        let interval = if self.runner.is_busy() || self.updater.is_active() { Duration::from_millis(120) } else { WATCHER_POLL_INTERVAL };
         Some(now + interval)
     }
 
     fn close_requested(&mut self) -> CloseDecision {
-        self.persist_config();
+        self.on_exit();
         CloseDecision::Close
     }
 
@@ -757,6 +793,7 @@ impl ShellApp for LoreCraftApp {
         }
 
         self.poll_async_workers();
+        self.updater.poll(&ctx, &mut self.notifications);
 
         let palette = LorePalette::resolve_from_ui(ui);
         if self.last_applied_dark != Some(palette.is_dark) {
@@ -802,6 +839,12 @@ impl ShellApp for LoreCraftApp {
 
         NotificationCenter::show_progress_toast(&ctx, &self.runner, &palette);
         self.notifications.show_drawer(&ctx, &palette);
+        if self.surface != WorkspaceSurface::Settings {
+            let bottom_inset = if self.runner.is_busy() { 84.0 } else { CRAFT_FOOTER_H };
+            if let Some(act) = self.updater.show_toast(&ctx, bottom_inset, &palette) {
+                self.handle_updater_action(&ctx, act);
+            }
+        }
     }
 }
 
@@ -1016,7 +1059,7 @@ fn show_title_bar(ui: &mut Ui, _: &mut BodyCx<'_>, app: &mut LoreCraftApp) {
     }
 
     if close_requested {
-        app.persist_config();
+        app.on_exit();
         ctx.send_viewport_cmd(egui::ViewportCommand::Close);
     }
 }
@@ -1206,7 +1249,8 @@ fn show_workbench_body(ui: &mut Ui, _: &mut BodyCx<'_>, app: &mut LoreCraftApp) 
     let palette = LorePalette::resolve_from_ui(ui);
 
     if app.surface == WorkspaceSurface::Settings {
-        let act = show_settings_workbench(ui, &mut app.panels, &mut app.config, &app.engine, app.env.mode, app.env.contrast, &palette);
+        let theme = SettingsThemeSelection { mode: app.env.mode, contrast: app.env.contrast };
+        let act = show_settings_workbench(ui, &mut app.panels, &mut app.config, &app.engine, &mut app.updater, theme, &palette);
         if let Some(a) = act {
             app.handle_panel_action(&ctx, a);
         }
