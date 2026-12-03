@@ -146,12 +146,12 @@ fn write_sample_docx(path: &Path, revision_note: &str, v2: bool) -> Result<(), S
     std::fs::write(path, bytes).map_err(|e| e.to_string())
 }
 
-fn write_sample_pptx(path: &Path) -> Result<(), String> {
+fn write_sample_pptx(path: &Path, v2: bool) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
     let mut pres = craft_pptx::Presentation::default();
-    pres.props.title = "CLAHE v2.1 Lab Seminar".to_owned();
+    pres.props.title = if v2 { "CLAHE v2.1 Lab Seminar" } else { "CLAHE v2.0 Lab Seminar" }.to_owned();
     let (master, last_id) = craft_pptx::Defaults::master(&craft_pptx::Plain, pres.slide_size, 1);
     let layout_id = master.layouts[0].id;
     pres.masters.push(std::sync::Arc::new(master));
@@ -166,9 +166,10 @@ fn write_sample_pptx(path: &Path) -> Result<(), String> {
         ..Default::default()
     };
     let mut title_body = craft_pptx::TextBody::default();
+    let title_str = if v2 { "Adaptive CLAHE v2.1 — Retinal Micro-Vessel Results" } else { "Baseline CLAHE v2.0 — Retinal Micro-Vessel Results" };
     title_body.paragraphs.push(craft_pptx::Paragraph {
         runs: vec![craft_pptx::Run::with(
-            "Adaptive CLAHE v2.1 — Retinal Micro-Vessel Results",
+            title_str,
             craft_pptx::RunProps {
                 bold: Some(true),
                 size: Some(26.0),
@@ -181,13 +182,14 @@ fn write_sample_pptx(path: &Path) -> Result<(), String> {
     banner.text = Some(title_body);
     slide.shapes.push(banner);
 
+    let series_vals = if v2 { vec![Some(34.8), Some(33.9), Some(34.4)] } else { vec![Some(32.4), Some(31.8), Some(31.5)] };
     let mut chart = craft_pptx::Chart {
         kind: craft_pptx::chart::ChartType::Column,
         title: Some("PSNR Improvement (dB)".to_owned()),
         categories: vec!["DRIVE".to_owned(), "STARE".to_owned(), "HRF".to_owned()],
         series: vec![
             craft_pptx::chart::Series { name: "v1".to_owned(), values: vec![Some(31.2), Some(30.8), Some(30.4)], ..Default::default() },
-            craft_pptx::chart::Series { name: "v2.1".to_owned(), values: vec![Some(34.8), Some(33.9), Some(34.4)], ..Default::default() },
+            craft_pptx::chart::Series { name: "CLAHE".to_owned(), values: series_vals, ..Default::default() },
         ],
         legend: Some("b".to_owned()),
         data_labels: true,
@@ -209,9 +211,12 @@ fn write_sample_pptx(path: &Path) -> Result<(), String> {
         ..Default::default()
     };
     let mut body = craft_pptx::TextBody::default();
-    for line in
+    let lines = if v2 {
         ["Key Takeaways", "Clip limit tuned to 2.0 on 8x8 tile grid", "SSIM increased from 0.921 to 0.958", "Zero hallucinated vessel artifacts"]
-    {
+    } else {
+        ["Key Takeaways", "Clip limit set to 1.6 on 4x4 tile grid", "SSIM increased from 0.921 to 0.936", "Minor noise along capillary edges"]
+    };
+    for line in lines {
         body.paragraphs.push(craft_pptx::Paragraph {
             runs: vec![craft_pptx::Run::with(
                 line,
@@ -228,7 +233,164 @@ fn write_sample_pptx(path: &Path) -> Result<(), String> {
     slide.shapes.push(card);
     pres.slides.push(std::sync::Arc::new(slide));
 
+    if v2 {
+        let mut slide2 = craft_pptx::Slide { id: craft_pptx::SlideId(257), layout: layout_id, ..Default::default() };
+        let mut s2_banner = craft_pptx::Shape {
+            id: craft_pptx::ShapeId(20),
+            xfrm: Some(craft_pptx::Xfrm { x: 48.0, y: 36.0, w: 864.0, h: 78.0, ..Default::default() }),
+            fill: Some(craft_pptx::Fill::solid(craft_pptx::ColorRef::rgb(craft_pptx::Rgba::rgb(0x06, 0x5F, 0x46)))),
+            geom: craft_pptx::Geom::preset("roundRect"),
+            ..Default::default()
+        };
+        let mut s2_tb = craft_pptx::TextBody::default();
+        s2_tb.paragraphs.push(craft_pptx::Paragraph {
+            runs: vec![craft_pptx::Run::with(
+                "New Slide: Tile Grid Ablation Summary",
+                craft_pptx::RunProps {
+                    bold: Some(true),
+                    size: Some(24.0),
+                    fill: Some(craft_pptx::Fill::solid(craft_pptx::ColorRef::rgb(craft_pptx::Rgba::WHITE))),
+                    ..Default::default()
+                },
+            )],
+            ..Default::default()
+        });
+        s2_banner.text = Some(s2_tb);
+        slide2.shapes.push(s2_banner);
+        pres.slides.push(std::sync::Arc::new(slide2));
+    }
+
     let bytes = craft_pptx::export(&pres, &craft_pptx::Plain).map_err(|e| e.to_string())?;
+    std::fs::write(path, bytes).map_err(|e| e.to_string())
+}
+
+fn xlsx_text_cell(row: u32, col: u32, text: &str) -> craft_xlsx::Cell {
+    craft_xlsx::Cell {
+        at: craft_xlsx::CellRef { row, col },
+        value: craft_xlsx::CellValue::Inline(craft_xlsx::StringItem { text: text.into(), ..Default::default() }),
+        ..Default::default()
+    }
+}
+
+fn xlsx_num_cell(row: u32, col: u32, val: f64, formula: Option<&str>) -> craft_xlsx::Cell {
+    craft_xlsx::Cell {
+        at: craft_xlsx::CellRef { row, col },
+        value: craft_xlsx::CellValue::Number(val),
+        formula: formula.map(|f| craft_xlsx::CellFormula { text: f.to_owned(), ..Default::default() }),
+        ..Default::default()
+    }
+}
+
+fn xlsx_row(index: u32, cells: Vec<craft_xlsx::Cell>) -> craft_xlsx::Row {
+    craft_xlsx::Row { index, cells, ..Default::default() }
+}
+
+fn write_sample_xlsx(path: &Path, v2: bool) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let mut doc = craft_xlsx::Document::default();
+
+    let mut summary_rows = vec![
+        xlsx_row(
+            0,
+            vec![
+                xlsx_text_cell(0, 0, "Pipeline"),
+                xlsx_text_cell(0, 1, "Dataset"),
+                xlsx_text_cell(0, 2, "PSNR (dB)"),
+                xlsx_text_cell(0, 3, "SSIM"),
+                xlsx_text_cell(0, 4, "Aggregate"),
+            ],
+        ),
+        xlsx_row(
+            1,
+            vec![
+                xlsx_text_cell(1, 0, "Baseline v1"),
+                xlsx_text_cell(1, 1, "DRIVE"),
+                xlsx_num_cell(1, 2, 31.20, None),
+                xlsx_num_cell(1, 3, 0.921, None),
+                xlsx_num_cell(1, 4, 30.80, Some("AVERAGE(RawData!B2:B4)")),
+            ],
+        ),
+        xlsx_row(
+            2,
+            vec![
+                xlsx_text_cell(2, 0, "CLAHE v2.1"),
+                xlsx_text_cell(2, 1, "DRIVE"),
+                xlsx_num_cell(2, 2, if v2 { 34.82 } else { 32.10 }, None),
+                xlsx_num_cell(2, 3, if v2 { 0.958 } else { 0.936 }, None),
+                xlsx_num_cell(2, 4, if v2 { 34.40 } else { 31.90 }, Some(if v2 { "MEDIAN(RawData!C2:C4)" } else { "AVERAGE(RawData!C2:C4)" })),
+            ],
+        ),
+    ];
+    if v2 {
+        summary_rows.push(xlsx_row(
+            3,
+            vec![
+                xlsx_text_cell(3, 0, "CLAHE v2.5"),
+                xlsx_text_cell(3, 1, "HRF"),
+                xlsx_num_cell(3, 2, 35.40, None),
+                xlsx_num_cell(3, 3, 0.964, None),
+                xlsx_num_cell(3, 4, 35.10, Some("MEDIAN(RawData!D2:D4)")),
+            ],
+        ));
+    }
+
+    let raw_rows = vec![
+        xlsx_row(0, vec![xlsx_text_cell(0, 0, "Sample"), xlsx_text_cell(0, 1, "v1"), xlsx_text_cell(0, 2, "v2.1"), xlsx_text_cell(0, 3, "v2.5")]),
+        xlsx_row(
+            1,
+            vec![
+                xlsx_text_cell(1, 0, "fundus_001"),
+                xlsx_num_cell(1, 1, 31.2, None),
+                xlsx_num_cell(1, 2, 34.8, None),
+                xlsx_num_cell(1, 3, 35.4, None),
+            ],
+        ),
+        xlsx_row(
+            2,
+            vec![
+                xlsx_text_cell(2, 0, "fundus_002"),
+                xlsx_num_cell(2, 1, 30.8, None),
+                xlsx_num_cell(2, 2, 33.9, None),
+                xlsx_num_cell(2, 3, 35.1, None),
+            ],
+        ),
+        xlsx_row(
+            3,
+            vec![
+                xlsx_text_cell(3, 0, "fundus_003"),
+                xlsx_num_cell(3, 1, 30.4, None),
+                xlsx_num_cell(3, 2, 34.4, None),
+                xlsx_num_cell(3, 3, 34.8, None),
+            ],
+        ),
+    ];
+
+    let mut add_sheet = |name: &str, sheet_id: u32, rows: Vec<craft_xlsx::Row>| {
+        doc.workbook.sheets.push(craft_xlsx::SheetEntry {
+            name: name.to_owned(),
+            sheet_id,
+            visibility: craft_xlsx::Visibility::Visible,
+            rel_id: String::new(),
+            kind: craft_xlsx::SheetKind::Worksheet,
+            part: None,
+        });
+        doc.worksheets.push(Some(craft_xlsx::Worksheet { rows, ..Default::default() }));
+    };
+
+    add_sheet("Summary", 1, summary_rows);
+    if v2 {
+        let ablation_rows = vec![
+            xlsx_row(0, vec![xlsx_text_cell(0, 0, "Tile Grid"), xlsx_text_cell(0, 1, "Clip Limit"), xlsx_text_cell(0, 2, "PSNR (dB)")]),
+            xlsx_row(1, vec![xlsx_text_cell(1, 0, "4x4"), xlsx_num_cell(1, 1, 1.6, None), xlsx_num_cell(1, 2, 32.45, None)]),
+            xlsx_row(2, vec![xlsx_text_cell(2, 0, "8x8"), xlsx_num_cell(2, 1, 2.0, None), xlsx_num_cell(2, 2, 34.82, None)]),
+        ];
+        add_sheet("Ablation", 2, ablation_rows);
+    }
+    add_sheet("RawData", 3, raw_rows);
+
+    let bytes = doc.write().map_err(|e| e.to_string())?;
     std::fs::write(path, bytes).map_err(|e| e.to_string())
 }
 
@@ -308,8 +470,20 @@ fn build_demo_repo(root: &Path) -> Result<(), String> {
         "Initial submission cover letter summarizing baseline CLAHE v2.0 results (PSNR 32.45 dB, SSIM 0.936) and author details.",
         false,
     )?;
+    write_sample_pptx(&root.join("docs/04_Lab_Seminar.pptx"), false)?;
+    write_sample_xlsx(&root.join("docs/05_Ablation_Metrics.xlsx"), false)?;
     backend.status(root, true).map_err(|e| e.to_string())?;
-    backend.stage(root, &["scripts/lab_notes.md".to_owned(), "docs/03_Cover_Letter.docx".to_owned()]).map_err(|e| e.to_string())?;
+    backend
+        .stage(
+            root,
+            &[
+                "scripts/lab_notes.md".to_owned(),
+                "docs/03_Cover_Letter.docx".to_owned(),
+                "docs/04_Lab_Seminar.pptx".to_owned(),
+                "docs/05_Ablation_Metrics.xlsx".to_owned(),
+            ],
+        )
+        .map_err(|e| e.to_string())?;
     let mut m2 = BTreeMap::new();
     m2.insert("psnr".to_owned(), "34.2dB".to_owned());
     m2.insert("epoch".to_owned(), "40".to_owned());
@@ -350,7 +524,8 @@ fn build_demo_repo(root: &Path) -> Result<(), String> {
         "Final revised submission cover letter incorporating adaptive CLAHE v2.1 results (PSNR 34.82 dB, SSIM 0.958), updated Table 1, and full author disclosures.",
         true,
     )?;
-    write_sample_pptx(&root.join("docs/04_Lab_Seminar.pptx"))?;
+    write_sample_pptx(&root.join("docs/04_Lab_Seminar.pptx"), true)?;
+    write_sample_xlsx(&root.join("docs/05_Ablation_Metrics.xlsx"), true)?;
     std::fs::write(
         root.join("scripts/lab_notes.md"),
         "# CLAHE Experiment v2.1\n\nUpdated adaptive clip limit $\\gamma = 2.0$ and tile grid $8 \\times 8$ for retinal micro-vessel preservation.\n\n$$\\mathrm{SSIM}(x,y) = \\frac{(2\\mu_x\\mu_y + c_1)(2\\sigma_{xy} + c_2)}{(\\mu_x^2 + \\mu_y^2 + c_1)(\\sigma_x^2 + \\sigma_y^2 + c_2)}$$\n\n> Adaptive CLAHE v2.1 reaches **34.82 dB PSNR** and `0.958` SSIM across the validation split.\n\n## Parameter Summary\n\n| Pipeline | Clip Limit | PSNR (dB) | SSIM |\n| --- | --- | --- | --- |\n| Baseline v1 | 1.2 | 31.20 | 0.921 |\n| Adaptive CLAHE v2.1 | 2.0 | 34.82 | 0.958 |\n\n```rust\nfn enhance_channel(clip_limit: f32) -> f32 {\n    clip_limit.clamp(1.0, 4.0)\n}\n```\n",
@@ -633,18 +808,26 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
 
-    // 20: Simplified Chinese Light 16:9 Visual PPTX Slide Canvas (with live OOXML chart)
+    // 20: Simplified Chinese Light 16:9 Dual-Pane Visual PPTX Canvas Diff (FigCraft v4 V4-S04)
     driver.run_engine(EngineCommand::SelectWorkingFile("docs/04_Lab_Seminar.pptx".to_owned()));
-    if let Err(e) = driver.capture_png(&out_dir.join("20_zh_light_pptx_preview.png")) {
+    if let Err(e) = driver.capture_png(&out_dir.join("20_zh_light_pptx_vdiff.png")) {
         eprintln!("capture 20 failed: {e}");
         return ExitCode::FAILURE;
     }
 
-    // 21: Dark Mode Read-Only DOCX Preview (2D OMML math + vector chart + three-line table)
+    // 21: Dark Mode Visual Structural DOCX Diff (FigCraft v4 V4-S02)
     driver.set_mode(ModeChoice::Dark);
     driver.run_engine(EngineCommand::SelectWorkingFile("docs/03_Cover_Letter.docx".to_owned()));
-    if let Err(e) = driver.capture_png(&out_dir.join("21_zh_dark_docx_preview.png")) {
+    if let Err(e) = driver.capture_png(&out_dir.join("21_zh_dark_docx_vdiff.png")) {
         eprintln!("capture 21 failed: {e}");
+        return ExitCode::FAILURE;
+    }
+
+    // 22: Simplified Chinese Light Multi-Sheet Excel Values & Formula Diff (FigCraft v4 V4-S05)
+    driver.set_mode(ModeChoice::Light);
+    driver.run_engine(EngineCommand::SelectWorkingFile("docs/05_Ablation_Metrics.xlsx".to_owned()));
+    if let Err(e) = driver.capture_png(&out_dir.join("22_zh_light_xlsx_vdiff.png")) {
+        eprintln!("capture 22 failed: {e}");
         return ExitCode::FAILURE;
     }
 

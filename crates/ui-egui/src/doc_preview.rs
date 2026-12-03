@@ -3,7 +3,10 @@
 //! Supports Word (`.docx`, `.doc`, `.rtf`), Markdown (`.md`), Excel (`.xlsx`, `.xls`, `.ods`),
 //! PowerPoint (`.pptx`), and PDF (`.pdf`) with seamless `[Visual Diff | Preview | Text Diff]` switching.
 
-use craft_preview_ui::{PreviewLabels, PreviewTheme, PreviewViewState, show_document_content, show_word_visual_diff};
+use craft_preview_ui::{
+    DiffPaneMeta, PreviewLabels, PreviewTheme, PreviewViewState, show_document_content, show_pptx_visual_diff, show_sheet_visual_diff,
+    show_word_visual_diff_with_meta,
+};
 use egui::{Color32, CornerRadius, Frame, Margin, Pos2, Rect, RichText, Sense, Stroke, Ui, Vec2};
 use lorecraft_preview::{DocumentContent, DocumentKind, DocumentModel, format_bytes};
 
@@ -68,12 +71,17 @@ pub fn show_document_preview(
     palette: &LorePalette,
 ) -> Option<DiffPanelAction> {
     let doc_state = &mut diff_state.doc_preview;
-    let has_visual_diff = model.word_visual_diff.is_some();
+    let has_visual_diff = model.word_visual_diff.is_some() || model.pptx_visual_diff.is_some() || model.sheet_visual_diff.is_some();
     let has_text_diff = model.text_diff.is_some();
 
     if doc_state.active_path != path {
         doc_state.active_path = path.to_owned();
         doc_state.mode = if has_visual_diff { DocViewMode::VisualDiff } else { DocViewMode::Preview };
+        doc_state.view.active_sheet = 0;
+        doc_state.view.active_slide = 0;
+        doc_state.view.diff_category_filter = None;
+        doc_state.view.sheet_show_formulas = false;
+        doc_state.view.active_diff_change = 0;
     }
     if doc_state.mode == DocViewMode::VisualDiff && !has_visual_diff {
         doc_state.mode = DocViewMode::Preview;
@@ -109,13 +117,32 @@ pub fn show_document_preview(
         diff_tables: tr("tables"),
         diff_figures: tr("figures"),
         diff_paragraphs: tr("paragraphs"),
+        diff_slides: tr("slides"),
+        diff_values: tr("values"),
+        diff_formulas: tr("formulas"),
+        values_mode: tr("Values"),
+        formulas_mode: tr("fx Formulas"),
+        element_changes_title: tr("Element-Level Semantic Diff"),
+        formula_changes_title: tr("Formula Diff Inspector"),
+        old_formula: tr("Old Formula"),
+        new_formula: tr("New Formula"),
+        change_badge_prefix: tr("Change"),
     };
 
-    if doc_state.mode == DocViewMode::VisualDiff
-        && let Some(vdiff) = model.word_visual_diff.as_deref()
-    {
-        show_word_visual_diff(ui, vdiff, &mut doc_state.view, &theme, &labels);
-        return action;
+    if doc_state.mode == DocViewMode::VisualDiff {
+        let meta = DiffPaneMeta { old_size: model.old_size, new_size: model.new_size };
+        if let Some(vdiff) = model.word_visual_diff.as_deref() {
+            show_word_visual_diff_with_meta(ui, vdiff, meta, &mut doc_state.view, &theme, &labels);
+            return action;
+        }
+        if let Some(pdiff) = model.pptx_visual_diff.as_deref() {
+            show_pptx_visual_diff(ui, pdiff, meta, &mut doc_state.view, &theme, &labels);
+            return action;
+        }
+        if let Some(sdiff) = model.sheet_visual_diff.as_deref() {
+            show_sheet_visual_diff(ui, sdiff, &mut doc_state.view, &theme, &labels);
+            return action;
+        }
     }
 
     show_document_content(ui, path, &model.content, &mut doc_state.view, &theme, &labels);
@@ -138,7 +165,7 @@ fn show_doc_toolbar(
         DocumentKind::Pdf => (palette.del_fg, palette.del_bg),
     };
     let stats_summary = doc_stats_summary(model);
-    let has_visual_diff = model.word_visual_diff.is_some();
+    let has_visual_diff = model.word_visual_diff.is_some() || model.pptx_visual_diff.is_some() || model.sheet_visual_diff.is_some();
     let has_text_diff = model.text_diff.is_some();
 
     Frame::new().fill(palette.chrome_bg).inner_margin(Margin::symmetric(14, 7)).show(ui, |ui| {

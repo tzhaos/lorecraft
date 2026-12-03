@@ -368,3 +368,13 @@
 	tables	张表
 	figures	张图片
 	paragraphs	段正文
+	slides	页幻灯片
+	values	处数值
+	formulas	处公式
+	Values	数值
+	fx Formulas	fx 公式
+	Element-Level Semantic Diff	元素级语义变更明细
+	Formula Diff Inspector	公式变更检查器
+	Old Formula	旧公式
+	New Formula	新公式
+	Change	变更
