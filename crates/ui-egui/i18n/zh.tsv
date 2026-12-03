@@ -1,0 +1,360 @@
+# LoreCraft Simplified Chinese (zh) catalog in official craft-i18n TSV format.
+# Columns: context<TAB>source<TAB>translation
+
+@id	language.name	简体中文
+
+# Titlebar & Navigation
+	Repository	仓库
+	Settings	设置
+	Back to Welcome	返回欢迎页
+	Switch Repository	切换仓库
+	Switch or Manage Branches	切换或管理分支
+	Command Palette (Ctrl+K)	命令面板 (Ctrl+K)
+	Repository Settings (Ignore, Sparse, Storage, Server)	仓库管理（忽略规则、稀疏视图、存储、服务）
+	{count} Conflict	{count} 处冲突
+	{count} Conflicts	{count} 处冲突
+	Done	完成
+	Back	返回
+	← Back	← 返回
+	Refresh	刷新
+
+# Whisper Footer
+	Ready	就绪
+	Scanning…	正在扫描…
+	{count} files · {size}	{count} 个文件 · {size}
+	{cols} cols × {rows} rows	{cols} 列 × {rows} 行
+	{count} conflict	{count} 处冲突
+	{count} conflicts	{count} 处冲突
+
+# Sidebar (Changes & History)
+	Changes	更改
+	History	历史
+	Filter files...	筛选文件...
+	Rescan working tree	重新扫描工作区
+	{staged} / {total} staged	已暂存 {staged} / {total}
+	Tree view	树状视图
+	Flat list	平铺列表
+	Working tree is clean	工作区干净，无未提交更改
+	Edit or add assets, or click Rescan.	修改或新增文件，或点击右上角刷新重新扫描。
+	Summary (required)	提交摘要（必填）
+	Description (optional)	详细说明（可选）
+	+ Tag	+ 标签
+	+ Add metadata tag	+ 添加元数据标签
+	key	键名
+	value	键值
+	Add	添加
+	Commit	提交
+	Commit ({count})	提交 ({count})
+	Amend	修订提交
+	Amend ({count})	修订提交 ({count})
+	Amend latest commit	修订上一次提交
+	Optional Lore revision metadata (--metadata key=value)	可选 Lore 提交元数据（--metadata key=value）
+	Search commits...	搜索提交记录...
+	Search commits or tags...	搜索提交记录...
+	Repository Information	仓库信息
+	Directory	仓库目录
+	Active Branch	当前分支
+	HEAD Revision	当前版本
+	Total Revisions	提交总数
+	All ({count})	全部 ({count})
+	No matching revisions	无匹配的提交记录
+
+# Text Diff
+	Split	并排
+	Unified	统一
+	Working Tree	工作区
+	Open in TextCraft	在 TextCraft 中打开
+	File History	文件历史
+	File has no textual line changes.	当前文件无文本行差异。
+	No text diff available.	暂无文本对比内容。
+
+# Image Visual Diff
+	Side-by-Side	并排对比
+	Swipe	卷帘
+	Onion	洋葱皮
+	Pixel Diff	像素热力图
+	Fit	适应窗口
+	Restore	恢复
+	Restore baseline version	恢复至基准版本
+	Image info & metadata	图像信息与元数据
+	Working	当前工作区
+	Baseline	基准版本
+	Image Info	图像信息
+	Resolution	分辨率
+	Format	格式
+	Size	文件大小
+	Changed Pixels	变动像素
+	Metadata	元数据
+	No metadata tags	暂无元数据标签
+	Blend	混合度
+	Deleted in working tree	已在工作区删除
+	Added in working tree	工作区新增图像
+
+# Folder Wall
+	Stage All ({count})	全部暂存 ({count})
+	Discard	放弃更改
+	All {count}	全部 {count}
+	+{count} Added	+{count} 新增
+	~{count} Modified	~{count} 修改
+	-{count} Deleted	-{count} 删除
+	Deleted	已删除
+	No files match this filter.	当前筛选条件下无文件。
+
+# CSV & Binary Inspector
+	{cols}×{rows} · {changed} changed	{cols}×{rows} · {changed} 行变更
+	Changed Only ({count})	仅看变更 ({count})
+	Show All	显示全部
+	Open externally	外部打开
+	St	状态
+	Mean	均值
+	Added	新增
+	Modified	修改
+	Open	打开
+	BLAKE3	BLAKE3 校验
+	Pending commit	待提交生成
+	New binary asset	新增二进制资产
+	Binary file preview is not rendered as text. Lore tracks exact bytes with no implicit transforms.	二进制文件不作文本预览；Lore 原样追踪字节，不做任何隐式转码。
+
+# History DAG & Snapshot
+	New Branch	新建分支
+	Revert	回滚此提交
+	Cherry-pick	拣选 (Cherry-pick)
+	Changed Files ({count})	变更文件 ({count})
+	Restore to Working Tree	恢复到工作区
+	Select a revision to inspect.	选择一条提交记录进行检视。
+	Select a file to inspect its snapshot.	选择一个文件以查看历史快照。
+
+# Merge Conflict Resolver
+	{count} unresolved conflict	{count} 处未解决冲突
+	{count} unresolved conflicts	{count} 处未解决冲突
+	Abort Merge	中止合并
+	Mark Resolved	标记为已解决
+	Swipe Compare	卷帘对比
+	MINE	当前 (Mine)
+	THEIRS	传入 (Theirs)
+	Keep Mine	保留当前 (Mine)
+	Use Theirs	采用传入 (Theirs)
+
+# File History Modal
+	File History: {path}	文件历史：{path}
+	No revisions found for this file.	未找到该文件的历史记录。
+	Close	关闭
+
+# Welcome Hub & Create Wizard
+	Local visual client for Lore	Lore 本地可视化客户端
+	New Repository	新建仓库
+	Open Folder	打开文件夹
+	Connect Server	连接服务
+	Recent Repositories	最近打开的仓库
+	No recent repositories yet	暂无最近打开的仓库
+	Local	本地
+	lore {version} ready	lore {version} 已就绪
+	lore CLI not found — configure path in Settings	未检测到 lore CLI — 请在设置中配置路径
+	Re-check	重新检测
+	Create New Local Repository	新建本地仓库
+	Repository Folder	仓库目录
+	Browse…	浏览…
+	Ignore Preset	忽略规则预设
+	ML / Research Dataset	科研与机器学习数据集
+	Game Dev / Unreal Engine	游戏开发 / 虚幻引擎
+	General Project	通用项目
+	Author Identity	作者身份
+	Initial Commit Summary	初始提交说明
+	Cancel	取消
+	Create Repository	创建仓库
+
+# Unified Repository Sheet
+	Ignore & Sparse	忽略与稀疏视图
+	Storage & Health	存储与校验
+	Server & Locks	服务与文件锁
+	Ignore Rules (.loreignore)	忽略规则 (.loreignore)
+	+ ML Dataset	+ 科研数据集
+	+ Game / UE5	+ 游戏 / UE5
+	+ General	+ 通用项目
+	Save & Rescan	保存并扫描
+	Sparse View (.lore/view)	稀疏视图 (.lore/view)
+	{shown} / {total} directories materialized	已物化 {shown} / {total} 个目录
+	Materialized	已物化
+	Excluded	已排除
+	Exclude glob pattern (e.g. raw_4k/**)	排除通配符（例如 raw_4k/**）
+	+ Exclude	+ 添加排除
+	Generated rules	生成的规则预览
+	Apply Rules	应用规则
+	Local Store & Integrity	本地存储与完整性
+	Working Directory	工作区目录
+	.lore/ Store	.lore/ 本地仓库
+	Integrity	完整性状态
+	Not yet verified this session	本次会话尚未校验
+	Verified OK	校验通过
+	Verify Integrity	校验完整性
+	Garbage Collect	回收垃圾
+	Local Server	本地服务
+	Offline	离线模式
+	Running	运行中
+	Local loreserver Data Directory	本地 loreserver 数据目录
+	Start Server	启动服务
+	Stop Server	停止服务
+	Binary File Locks	二进制文件锁
+	Requires a connected remote or running local server.	需要连接远端仓库或启动本地服务。
+	Asset path to lock (e.g. Content/Hero.uasset)	输入要锁定的资产路径（例如 Content/Hero.uasset）
+	Lock	锁定
+	Unlock	解锁
+	No active locks.	暂无活跃文件锁。
+	Sub-Repo Links & Local Layers	子仓链接与本地叠加层
+	No sub-repo links or overlay layers configured.	尚未配置子仓链接或本地叠加层。
+	Shared Store Workspaces	共享存储工作区
+
+# Settings Workbench
+	Appearance	外观与语言
+	Lore Engine	Lore 引擎
+	Diff & Preview	对比与预览
+	AI & MCP	AI 与 MCP
+	About	关于
+	Theme & Language	主题与语言
+	Color Mode	外观模式
+	Choose Light, Dark, or follow system appearance.	选择浅色、深色或跟随系统外观。
+	System	跟随系统
+	Light	浅色
+	Dark	深色
+	Language	界面语言
+	Switch interface language immediately.	即时切换界面语言，无需重启。
+	High Contrast	高对比度
+	Increase border and text contrast for accessibility.	增强边框与文字对比度以提升可读性。
+	Lore CLI & Identity	Lore CLI 与身份
+	Lore Executable Path	Lore 可执行文件路径
+	Leave blank to auto-detect `lore` from PATH.	留空则自动从 PATH 检测 `lore`。
+	Re-probe CLI	重新检测
+	Default Author Identity	默认提交作者
+	Used as the default identity for new commits.	用作新提交的默认作者身份。
+	Working Tree Watcher	工作区文件监听
+	Automatically notify Lore when files change on disk.	文件改动时自动通知 Lore 刷新变更状态。
+	Diff & Preview Defaults	对比与预览默认设置
+	Group Changed Files by Directory	按目录分组显示变更文件
+	Collapse bulk datasets into directory groups with thumbnail walls.	将批量数据集折叠为目录组并启用缩略图墙。
+	Side-by-Side Text Diff by Default	默认使用并排文本对比
+	Show baseline and working tree side-by-side instead of unified.	默认并排展示基准与工作区，而非统一视图。
+	Expose read/write Lore operations to AI agents over stdio JSON-RPC with mandatory path confinement.	通过带路径沙箱约束的 stdio JSON-RPC 向 AI Agent 开放 Lore 读写能力。
+	Allowed Roots	允许访问的根目录
+	Read root	只读根目录
+	Write root	写入根目录
+	Read	只读
+	Write	可写
+	Launch Command	启动命令
+	Copy	复制
+	Copied	已复制
+	Working-tree changes & head	工作区变更与当前头指针
+	Commit history & metadata	提交历史与元数据
+	Per-revision file deltas	单次提交的文件变更明细
+	Local branches & active head	本地分支列表与当前分支
+	Local store size & stats	本地存储体积与统计
+	BLAKE3 store verification	BLAKE3 存储完整性校验
+	Create repo in write root	在写入根目录内新建仓库
+	Commit staged files in write root	在写入根目录内提交暂存文件
+	About LoreCraft	关于 LoreCraft
+	Version	版本
+	Lore CLI	Lore 命令行
+	License	开源协议
+
+# Overlays (Repo Switcher, Branch Modal, Command Palette)
+	RECENT	最近仓库
+	No recent repositories	暂无最近仓库
+	New Repository...	新建仓库...
+	Open Folder...	打开文件夹...
+	Branches	分支管理
+	Filter or type new branch name...	筛选分支或输入新分支名...
+	+ New Branch	+ 新建分支
+	Current	当前
+	Switch	切换
+	Merge	合并
+	Type a command...	输入命令...
+	Switch Branch...	切换分支...
+	Create New Repository...	新建仓库...
+	Open Repository Settings	打开仓库管理
+	Toggle Light / Dark Theme	切换浅色 / 深色主题
+	Switch Language (English / 简体中文)	切换语言 (English / 简体中文)
+	Rescan Working Tree	重新扫描工作区
+	Run Garbage Collection	回收存储垃圾
+	Open Settings	打开设置
+	Show Activity Log	查看活动日志
+	Activity Log	活动日志
+	Clear	清空
+	No activity recorded yet.	暂无活动记录。
+	Select a file or folder from the sidebar to inspect.	请从左侧栏选择文件或目录进行检视。
+	No open repository.	当前未打开仓库。
+
+# Additional UI & Dialog Strings
+	Open Lore Repository	打开 Lore 仓库
+	Select Parent Directory	选择父目录
+	lore: missing	未检测到 lore
+	Operation Completed	操作完成
+	Operation Failed	操作失败
+	Commit Succeeded	提交成功
+	Commit Failed	提交失败
+	Maintenance Failed	维护任务失败
+	Settings Saved	设置已保存
+	Applied LoreCraft preferences	已应用 LoreCraft 偏好设置
+	MCP command copied to clipboard	MCP 启动命令已复制到剪贴板
+	Create a new repository or open an existing folder above.	请在上方新建仓库，或打开已有文件夹。
+	Click to re-check Lore CLI	点击重新检测 Lore CLI
+	Initialize a local offline Lore repository with an optional `.loreignore` preset.	初始化本地离线 Lore 仓库，并可选择 `.loreignore` 忽略预设。
+	Repository Name	仓库名称
+	Excludes temp logs, caches & notebooks	排除临时日志、缓存与笔记本检查点
+	Excludes Binaries/, Intermediate/ & caches	排除 Binaries/、Intermediate/ 与缓存文件
+	Excludes OS thumbnails, swap & build files	排除系统缩略图、交换文件与构建产物
+	Blank Template	空白模板
+	No preset rules — edit `.loreignore` later	无预设规则 — 稍后自行编辑 `.loreignore`
+	(Blank — no ignore patterns written initially)	（空白 — 初始不写入忽略规则）
+	Will write to root `.loreignore`:	将写入仓库根目录 `.loreignore`：
+	Color mode, language, contrast, and ArtCraft suite theme synchronization.	外观模式、界面语言、对比度与 ArtCraft 套件主题同步。
+	Lore CLI binary path, commit identity, and filesystem watcher.	Lore 可执行文件路径、提交作者身份与文件系统监听。
+	Default diff layout, folder grouping, and keyboard shortcuts.	默认对比视图、目录分组与键盘快捷键。
+	Leading `**/` is not supported by Lore ignore syntax.	Lore 忽略语法不支持以 `**/` 开头的模式。
+	No subdirectories detected in this repository.	当前仓库未检测到子目录。
+	{size} · {count} files	{size} · {count} 个文件
+	{size} · {count} chunks	{size} · {count} 个分块
+	loreserver.exe not detected in PATH.	未在 PATH 中检测到 loreserver.exe。
+	Release	释放
+	Shared	共享
+	Standalone	独立
+	ArtCraft Suite Theme	ArtCraft 套件主题
+	Synced with TextCraft and FigCraft via craft-theme-store.	通过 craft-theme-store 与 TextCraft、FigCraft 同步主题。
+	Not detected in PATH — set executable path below.	未在 PATH 中检测到 — 请在下方指定可执行文件路径。
+	Save Changes	保存更改
+	Keyboard Shortcuts	键盘快捷键
+	Command Palette	命令面板
+	Switch / Create Branch	切换 / 新建分支
+	Open-source pure-Rust desktop visual client for Epic Lore VCS (MIT / Apache-2.0).	面向 Epic Lore VCS 的开源纯 Rust 桌面可视化客户端（MIT / Apache-2.0）。
+	Not detected	未检测到
+	Theme, language, and contrast.	主题、语言与对比度。
+	CLI path, identity, and file watcher.	命令行路径、作者身份与文件监听。
+	Diff layout, grouping, and shortcuts.	对比布局、目录分组与快捷键。
+	MCP server and allowed directory roots.	MCP 服务与允许访问的根目录。
+	Activity	活动记录
+	{count} events	{count} 条记录
+	Clear All	全部清空
+	No recent activity	暂无近期活动
+	{count} revisions	共 {count} 个版本
+	Copy Line	复制当前行
+	Copy Text	复制正文
+	Preview	文档预览
+	Text Diff	文本差异
+	Empty document	空文档
+	Empty worksheet	空工作表
+	Preview truncated for long document	文档较长，已截断显示前部内容
+	Showing first 250 of {total} rows	仅展示前 250 行（共 {total} 行）
+	Slide {index} / {total}	第 {index} / {total} 页
+	Showing first {shown} pages	仅展示前 {shown} 页
+	Stage file	暂存文件
+	Unstage file	取消暂存
+	Reveal in File Explorer	在文件资源管理器中显示
+	Discard (Delete Untracked)	丢弃（删除未追踪文件）
+	Discard Changes (Reset)	丢弃改动（还原）
+	{size} · {words} words · {tables} tables	{size} · {words} 词 · {tables} 张表
+	{size} · {words} words	{size} · {words} 词
+	{size} · {count} sheets	{size} · {count} 个工作表
+	{size} · {count} slides	{size} · {count} 页幻灯片
+	{size} · {count} pages	{size} · {count} 页
+	View as Text	按文本预览
+	Showing first 250 of	仅展示前 250 行 / 共
+	Slide	幻灯片
+	Showing first	仅展示前

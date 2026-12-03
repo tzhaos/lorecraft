@@ -1,0 +1,17 @@
+[package]
+name = "lorecraft-cli"
+description = "Headless CLI and path-confined MCP server for LoreCraft"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+lorecraft-backend = { workspace = true }
+lorecraft-engine = { workspace = true }
+lorecraft-mcp = { workspace = true }
+serde_json = { workspace = true }

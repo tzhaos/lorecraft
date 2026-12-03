@@ -1,0 +1,19 @@
+[package]
+name = "lorecraft-preview"
+description = "Lore VCS adapter over shared craft-preview (documents, Markdown, code, CSV, images, and dataset folders)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+craft-preview = { workspace = true }
+lorecraft-backend = { workspace = true }
+serde = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }

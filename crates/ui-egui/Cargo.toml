@@ -1,0 +1,50 @@
+[package]
+name = "lorecraft-ui-egui"
+description = "ArtCraft-aligned dual-theme native egui workbench for LoreCraft built on craft-ui and craft-theme"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+default = []
+snapshot = ["craft-ui/snapshot", "craft-ui/suite"]
+
+[dependencies]
+chrono = { workspace = true }
+craft-atomic = { workspace = true }
+craft-behavior = { workspace = true }
+craft-i18n = { workspace = true }
+craft-preview-ui = { workspace = true }
+craft-syntax = { workspace = true }
+craft-theme = { workspace = true }
+craft-theme-store = { workspace = true }
+craft-ui = { workspace = true, features = ["app", "system_fonts"] }
+craft-window = { workspace = true }
+dirs = { workspace = true }
+eframe = { workspace = true }
+egui = { workspace = true }
+lorecraft-backend = { workspace = true }
+lorecraft-engine = { workspace = true }
+lorecraft-preview = { workspace = true }
+nucleo-matcher = { workspace = true }
+png = { workspace = true }
+rfd = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+web-time = { workspace = true }
+winit = { workspace = true }
+
+[dev-dependencies]
+craft-docx = { workspace = true }
+craft-wordmodel = { workspace = true }
+image = { workspace = true }
+tempfile = { workspace = true }
+
+[[example]]
+name = "capture_ui"
+required-features = ["snapshot"]

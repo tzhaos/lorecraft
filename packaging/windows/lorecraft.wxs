@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package
+      Name="LoreCraft"
+      Manufacturer="LoreCraft"
+      Version="$(var.ProductVersion)"
+      UpgradeCode="3C4E91A2-7B5F-4D8E-A129-6F0B3E8C4D71"
+      Scope="perUserOrMachine"
+      Compressed="yes"
+      Language="1033">
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of LoreCraft is already installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <!-- MSI caches this icon using its Id as the filename; advertised shortcuts to an .exe require an .exe Id (ICE50). -->
+    <Icon Id="LoreCraftIcon.exe" SourceFile="$(var.AppIcon)" />
+    <Property Id="ARPPRODUCTICON" Value="LoreCraftIcon.exe" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/tzhaos/lorecraft" />
+
+    <StandardDirectory Id="ProgramFiles6432Folder">
+      <Directory Id="INSTALLFOLDER" Name="LoreCraft" />
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+
+    <ComponentGroup Id="ProductComponents" Directory="INSTALLFOLDER">
+      <Component Id="MainExecutable" Guid="9E1D4A67-2C8B-4F31-B50E-8A7C1D9E2F43">
+        <File Id="LoreCraftExe" Source="$(var.GuiExe)" KeyPath="yes">
+          <Shortcut
+              Id="StartMenuShortcut"
+              Directory="ProgramMenuFolder"
+              Name="LoreCraft"
+              Description="Visual desktop client for Epic Games Lore VCS in pure Rust"
+              WorkingDirectory="INSTALLFOLDER"
+              Icon="LoreCraftIcon.exe"
+              IconIndex="0"
+              Advertise="yes" />
+        </File>
+      </Component>
+      <Component Id="CliExecutable" Guid="5B8F2C14-6A9D-4E73-9C21-4D6A8E1B3F90">
+        <File Id="LoreCraftCliExe" Source="$(var.CliExe)" KeyPath="yes" />
+      </Component>
+      <Component Id="LegalNotices" Guid="7A2E6D95-4F1C-4B82-8E3A-1C9F5B2D6E84">
+        <File Id="LicenseMit" Source="$(var.LicenseMit)" KeyPath="yes" />
+        <File Id="LicenseApache" Source="$(var.LicenseApache)" />
+        <File Id="NoticeFile" Source="$(var.NoticeFile)" />
+      </Component>
+    </ComponentGroup>
+
+    <Feature Id="Main" Title="LoreCraft" Level="1">
+      <ComponentGroupRef Id="ProductComponents" />
+    </Feature>
+  </Package>
+</Wix>
