@@ -189,14 +189,17 @@ fn show_changes_sidebar(ui: &mut Ui, engine: &LoreEngine, state: &mut SidebarSta
                 .fill(palette.suite.chip)
                 .stroke(Stroke::new(1.0, palette.suite.border))
                 .corner_radius(CornerRadius::same(6))
-                .inner_margin(Margin::symmetric(8, 2))
+                .inner_margin(Margin::symmetric(8, 0))
                 .show(ui, |ui| {
                     ui.set_width((search_w - 16.0).max(80.0));
-                    centered_row(ui, 20.0, |ui| {
+                    ui.spacing_mut().interact_size.y = 18.0;
+                    centered_row(ui, 26.0, |ui| {
                         ui_icon(ui, Icon::Search, 11.5, palette.text_muted);
                         ui.add(
                             egui::TextEdit::singleline(&mut state.filter_query)
                                 .frame(Frame::NONE)
+                                .margin(Margin::ZERO)
+                                .align(egui::Align2::LEFT_CENTER)
                                 .hint_text(tr("Filter files..."))
                                 .font(egui::FontId::proportional(11.0))
                                 .desired_width(ui.available_width()),
@@ -228,7 +231,7 @@ fn show_changes_sidebar(ui: &mut Ui, engine: &LoreEngine, state: &mut SidebarSta
     // 3. Scrollable File Tree / List occupying all space above pinned Composer + 26px Island Footer
     let kv_add_open = ui.ctx().data_mut(|d| d.get_temp::<bool>(kv_add_open_id()).unwrap_or(state.show_meta_input));
     let extra_meta_h = if kv_add_open { 58.0 + if state.metadata_pairs.is_empty() { 0.0 } else { 26.0 } } else { 0.0 };
-    let composer_h = 154.0 + extra_meta_h;
+    let composer_h = 176.0 + extra_meta_h;
     let list_h = (ui.available_height() - composer_h - CRAFT_FOOTER_H).max(96.0);
     let query = state.filter_query.trim().to_ascii_lowercase();
 
@@ -490,36 +493,43 @@ fn show_commit_composer(ui: &mut Ui, engine: &LoreEngine, state: &mut SidebarSta
     let staged = engine.staged_count();
 
     Frame::new().inner_margin(Margin::symmetric(10, 10)).show(ui, |ui| {
-        // Two clearly separated rounded input boxes: Summary (required) + Description (optional)
+        // Input 1: Crisp 28px single-line Commit Summary with dead-center vertical alignment
         Frame::new()
             .fill(palette.input_bg)
             .stroke(Stroke::new(1.0, palette.border))
             .corner_radius(CornerRadius::same(6))
-            .inner_margin(Margin::symmetric(9, 6))
+            .inner_margin(Margin::symmetric(9, 0))
             .show(ui, |ui| {
-                ui.add(
-                    egui::TextEdit::singleline(&mut state.commit_summary)
-                        .frame(Frame::NONE)
-                        .hint_text(tr("Summary (required)"))
-                        .font(egui::FontId::proportional(11.5))
-                        .desired_width(f32::INFINITY),
-                );
+                ui.spacing_mut().interact_size.y = 18.0;
+                centered_row(ui, 26.0, |ui| {
+                    ui.add(
+                        egui::TextEdit::singleline(&mut state.commit_summary)
+                            .frame(Frame::NONE)
+                            .margin(Margin::ZERO)
+                            .align(egui::Align2::LEFT_CENTER)
+                            .hint_text(tr("Summary (required)"))
+                            .font(egui::FontId::proportional(11.5))
+                            .desired_width(ui.available_width()),
+                    );
+                });
             });
 
         ui.add_space(6.0);
 
+        // Input 2: Generous 4-row Description box with comfortable breathing room
         Frame::new()
             .fill(palette.input_bg)
             .stroke(Stroke::new(1.0, palette.border))
             .corner_radius(CornerRadius::same(6))
-            .inner_margin(Margin::symmetric(9, 6))
+            .inner_margin(Margin::symmetric(9, 7))
             .show(ui, |ui| {
                 ui.add(
                     egui::TextEdit::multiline(&mut state.commit_description)
                         .frame(Frame::NONE)
+                        .margin(Margin::ZERO)
                         .hint_text(tr("Description (optional)"))
                         .font(egui::FontId::proportional(11.0))
-                        .desired_rows(2)
+                        .desired_rows(4)
                         .desired_width(f32::INFINITY),
                 );
             });
