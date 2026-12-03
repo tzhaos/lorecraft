@@ -1125,7 +1125,7 @@ dependencies = [
 [[package]]
 name = "craft-encoding"
 version = "0.1.0"
-source = "git+https://github.com/tzhaos/craft-libs-ext?rev=f577edd6e8c9c8e01efd2a3117df44866621e6c8#f577edd6e8c9c8e01efd2a3117df44866621e6c8"
+source = "git+https://github.com/tzhaos/craft-libs-ext?rev=7aa772b6720737e56257049f3e75cc41a857f09b#7aa772b6720737e56257049f3e75cc41a857f09b"
 dependencies = [
  "chardetng",
  "craft-atomic",
@@ -1420,7 +1420,7 @@ dependencies = [
 [[package]]
 name = "craft-preview"
 version = "0.1.0"
-source = "git+https://github.com/tzhaos/craft-libs-ext?rev=f577edd6e8c9c8e01efd2a3117df44866621e6c8#f577edd6e8c9c8e01efd2a3117df44866621e6c8"
+source = "git+https://github.com/tzhaos/craft-libs-ext?rev=7aa772b6720737e56257049f3e75cc41a857f09b#7aa772b6720737e56257049f3e75cc41a857f09b"
 dependencies = [
  "craft-csv",
  "craft-doc-binary",
@@ -1450,7 +1450,7 @@ dependencies = [
 [[package]]
 name = "craft-preview-ui"
 version = "0.1.0"
-source = "git+https://github.com/tzhaos/craft-libs-ext?rev=f577edd6e8c9c8e01efd2a3117df44866621e6c8#f577edd6e8c9c8e01efd2a3117df44866621e6c8"
+source = "git+https://github.com/tzhaos/craft-libs-ext?rev=7aa772b6720737e56257049f3e75cc41a857f09b#7aa772b6720737e56257049f3e75cc41a857f09b"
 dependencies = [
  "craft-preview",
  "craft-syntax",
@@ -1540,7 +1540,7 @@ dependencies = [
 [[package]]
 name = "craft-syntax"
 version = "0.1.0"
-source = "git+https://github.com/tzhaos/craft-libs-ext?rev=f577edd6e8c9c8e01efd2a3117df44866621e6c8#f577edd6e8c9c8e01efd2a3117df44866621e6c8"
+source = "git+https://github.com/tzhaos/craft-libs-ext?rev=7aa772b6720737e56257049f3e75cc41a857f09b#7aa772b6720737e56257049f3e75cc41a857f09b"
 dependencies = [
  "serde",
  "syntect",
