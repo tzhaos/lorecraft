@@ -8,7 +8,7 @@ use craft_preview_ui::{
     show_word_visual_diff_with_meta,
 };
 use egui::{Color32, CornerRadius, Frame, Margin, Pos2, Rect, RichText, Sense, Stroke, Ui, Vec2};
-use lorecraft_preview::{DocumentKind, DocumentModel};
+use lorecraft_preview::DocumentModel;
 
 use crate::diff_panel::{DiffPanelAction, DiffPanelState, show_embedded_text_diff, toolbar_icon_btn};
 use crate::i18n::tr;
@@ -157,13 +157,8 @@ fn show_doc_toolbar(
     palette: &LorePalette,
 ) -> Option<DiffPanelAction> {
     let mut action = None;
-    let (badge_fg, badge_bg) = match model.kind {
-        DocumentKind::Word => (palette.ren_fg, palette.ren_bg),
-        DocumentKind::Markdown => (palette.accent_text, palette.accent_soft),
-        DocumentKind::Spreadsheet => (palette.add_fg, palette.add_bg),
-        DocumentKind::Presentation => (palette.conflict_fg, palette.conflict_bg),
-        DocumentKind::Pdf => (palette.del_fg, palette.del_bg),
-    };
+    // Monochrome hairline format tag — the Material file icon next to it already provides the crisp brand hue.
+    let (badge_fg, badge_bg) = (palette.meta_fg, palette.meta_bg);
     let has_visual_diff = model.word_visual_diff.is_some() || model.pptx_visual_diff.is_some() || model.sheet_visual_diff.is_some();
     let has_text_diff = model.text_diff.is_some();
 

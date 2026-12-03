@@ -1125,7 +1125,7 @@ dependencies = [
 [[package]]
 name = "craft-encoding"
 version = "0.1.0"
-source = "git+https://github.com/tzhaos/craft-libs-ext?rev=c24e228e405e831098f4759a448c799c676ca172#c24e228e405e831098f4759a448c799c676ca172"
+source = "git+https://github.com/tzhaos/craft-libs-ext?rev=6282abc0a61c17501466469d9759c092d27cff29#6282abc0a61c17501466469d9759c092d27cff29"
 dependencies = [
  "chardetng",
  "craft-atomic",
@@ -1214,7 +1214,7 @@ dependencies = [
 [[package]]
 name = "craft-icons"
 version = "0.1.0"
-source = "git+https://github.com/tzhaos/craft-libs-ext?rev=c24e228e405e831098f4759a448c799c676ca172#c24e228e405e831098f4759a448c799c676ca172"
+source = "git+https://github.com/tzhaos/craft-libs-ext?rev=6282abc0a61c17501466469d9759c092d27cff29#6282abc0a61c17501466469d9759c092d27cff29"
 dependencies = [
  "egui",
  "lucide-icons",
@@ -1442,7 +1442,7 @@ dependencies = [
 [[package]]
 name = "craft-preview"
 version = "0.1.0"
-source = "git+https://github.com/tzhaos/craft-libs-ext?rev=c24e228e405e831098f4759a448c799c676ca172#c24e228e405e831098f4759a448c799c676ca172"
+source = "git+https://github.com/tzhaos/craft-libs-ext?rev=6282abc0a61c17501466469d9759c092d27cff29#6282abc0a61c17501466469d9759c092d27cff29"
 dependencies = [
  "craft-csv",
  "craft-doc-binary",
@@ -1476,7 +1476,7 @@ dependencies = [
 [[package]]
 name = "craft-preview-ui"
 version = "0.1.0"
-source = "git+https://github.com/tzhaos/craft-libs-ext?rev=c24e228e405e831098f4759a448c799c676ca172#c24e228e405e831098f4759a448c799c676ca172"
+source = "git+https://github.com/tzhaos/craft-libs-ext?rev=6282abc0a61c17501466469d9759c092d27cff29#6282abc0a61c17501466469d9759c092d27cff29"
 dependencies = [
  "craft-math",
  "craft-preview",
@@ -1567,7 +1567,7 @@ dependencies = [
 [[package]]
 name = "craft-syntax"
 version = "0.1.0"
-source = "git+https://github.com/tzhaos/craft-libs-ext?rev=c24e228e405e831098f4759a448c799c676ca172#c24e228e405e831098f4759a448c799c676ca172"
+source = "git+https://github.com/tzhaos/craft-libs-ext?rev=6282abc0a61c17501466469d9759c092d27cff29#6282abc0a61c17501466469d9759c092d27cff29"
 dependencies = [
  "serde",
  "syntect",

@@ -224,10 +224,12 @@ pub fn centered_row<R>(ui: &mut Ui, height: f32, add_contents: impl FnOnce(&mut 
     ui.allocate_ui_with_layout(Vec2::new(w, height), egui::Layout::left_to_right(egui::Align::Center), add_contents).inner
 }
 
-/// Paints a crisp centered status badge pill (e.g. `A`, `M`, `D`, `!`, `DOCX`, `PDF`).
+/// Paints a crisp centered status badge pill with a restrained tinted hairline border (e.g. `A`, `M`, `D`, `DOCX`).
 pub fn paint_badge_pill(painter: &egui::Painter, rect: Rect, text: &str, fg: Color32, bg: Color32, mono: bool) {
-    let font = if mono { FontId::monospace(10.5) } else { FontId::proportional(10.5) };
+    let font = if mono { FontId::monospace(10.0) } else { FontId::proportional(10.0) };
     let g = painter.layout_no_wrap(text.to_owned(), font, fg);
-    painter.rect_filled(rect, CornerRadius::same(5), bg);
+    let border = Color32::from_rgba_unmultiplied(fg.r(), fg.g(), fg.b(), 52);
+    painter.rect_filled(rect, CornerRadius::same(4), bg);
+    painter.rect_stroke(rect, CornerRadius::same(4), Stroke::new(1.0, border), StrokeKind::Inside);
     painter.galley(Pos2::new((rect.center().x - g.size().x * 0.5).round(), (rect.center().y - g.size().y * 0.5).round()), g, fg);
 }
