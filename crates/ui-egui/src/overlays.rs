@@ -9,18 +9,20 @@ use lorecraft_engine::WorkspaceSurface;
 use crate::i18n::tr;
 use crate::icons::{Icon, paint_icon, ui_icon};
 use crate::palette::LorePalette;
-use crate::widgets::{accent_subtle_button, centered_row, compact_button, modal_header, modal_scrim, primary_button};
+use crate::widgets::{accent_subtle_button, centered_row, primary_button};
 
 /// State for the top-left Repository Switcher dropdown (`V3-P05`).
 #[derive(Clone, Debug, Default)]
 pub struct RepoSwitcherState {
     pub open: bool,
+    pub anchor_x: f32,
 }
 
-/// State for the Branch Switcher / Create / Merge modal.
+/// State for the Branch Switcher / Create / Merge dropdown popover.
 #[derive(Clone, Debug, Default)]
 pub struct BranchModalState {
     pub open: bool,
+    pub anchor_x: f32,
     pub new_branch_name: String,
     pub merge_message: String,
 }
@@ -81,10 +83,11 @@ pub fn show_repo_switcher(
         }
     }
 
-    egui::Area::new(egui::Id::NULL.with("lorecraft_repo_switcher"))
+    let anchor_x = if state.anchor_x > 8.0 { state.anchor_x } else { 34.0 };
+    let area_resp = egui::Area::new(egui::Id::NULL.with("lorecraft_repo_switcher"))
         .order(egui::Order::Foreground)
         .fade_in(false)
-        .fixed_pos(Pos2::new(34.0, 42.0))
+        .fixed_pos(Pos2::new(anchor_x, 42.0))
         .show(ctx, |ui| {
             Frame::new()
                 .fill(palette.card_bg)
@@ -168,7 +171,24 @@ pub fn show_repo_switcher(
                 });
         });
 
+    if dismiss_dropdown_on_outside_click(ctx, area_resp.response.rect) {
+        state.open = false;
+    }
+
     action
+}
+
+fn dismiss_dropdown_on_outside_click(ctx: &egui::Context, popup_rect: Rect) -> bool {
+    ctx.input(|i| {
+        if !i.pointer.primary_pressed() {
+            return false;
+        }
+        let Some(pos) = i.pointer.interact_pos() else {
+            return false;
+        };
+        // Leave titlebar breadcrumb clicks to the titlebar toggle itself.
+        pos.y > 40.0 && !popup_rect.contains(pos)
+    })
 }
 
 fn show_switcher_action_row(ui: &mut Ui, icon: Icon, label: &str, shortcut: &str, palette: &LorePalette) -> bool {
@@ -183,7 +203,7 @@ fn show_switcher_action_row(ui: &mut Ui, icon: Icon, label: &str, shortcut: &str
     resp.clicked()
 }
 
-/// Renders the Branch Switcher / Create / Merge dialog.
+/// Renders the Branch Switcher / Create / Merge dropdown anchored right under the titlebar branch breadcrumb.
 pub fn show_branch_modal(ctx: &egui::Context, state: &mut BranchModalState, branches: &[BranchInfo], palette: &LorePalette) -> Option<OverlayAction> {
     if !state.open {
         return None;
@@ -193,121 +213,135 @@ pub fn show_branch_modal(ctx: &egui::Context, state: &mut BranchModalState, bran
         return None;
     }
     let mut action = None;
-    let mut keep_open = true;
+    let screen = ctx.content_rect();
+    let popup_w = 296.0;
+    let anchor_x = (if state.anchor_x > 8.0 { state.anchor_x } else { 196.0 }).min((screen.max.x - popup_w - 12.0).max(12.0));
 
-    if modal_scrim(ctx, "lorecraft_branch_scrim", palette) {
-        state.open = false;
-        return None;
-    }
-
-    egui::Window::new(tr("Branches"))
-        .id(egui::Id::NULL.with("lorecraft_branch_modal"))
+    let area_resp = egui::Area::new(egui::Id::NULL.with("lorecraft_branch_dropdown"))
         .order(egui::Order::Foreground)
         .fade_in(false)
-        .title_bar(false)
-        .collapsible(false)
-        .resizable(false)
-        .fixed_size(Vec2::new(490.0, 420.0))
-        .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
-        .frame(
+        .fixed_pos(Pos2::new(anchor_x, 42.0))
+        .show(ctx, |ui| {
             Frame::new()
                 .fill(palette.card_bg)
                 .stroke(Stroke::new(1.0, palette.border))
-                .corner_radius(CornerRadius::same(12))
-                .inner_margin(Margin::same(0))
-                .shadow(egui::epaint::Shadow { offset: [0, 14], blur: 32, spread: 0, color: egui::Color32::from_black_alpha(88) }),
-        )
-        .show(ctx, |ui| {
-            ui.spacing_mut().item_spacing.y = 0.0;
-            if modal_header(ui, Some(Icon::Branch), tr("Branches"), None, palette) {
-                keep_open = false;
-            }
-            Frame::new().inner_margin(Margin::same(16)).show(ui, |ui| {
-                centered_row(ui, 30.0, |ui| {
-                    Frame::new()
-                        .fill(palette.input_bg)
-                        .stroke(Stroke::new(1.0, palette.border))
-                        .corner_radius(CornerRadius::same(7))
-                        .inner_margin(Margin::symmetric(8, 4))
-                        .show(ui, |ui| {
-                            ui.set_width((ui.available_width() - 122.0).max(160.0));
-                            centered_row(ui, 20.0, |ui| {
-                                ui_icon(ui, Icon::Search, 13.0, palette.text_muted);
-                                ui.add(
-                                    egui::TextEdit::singleline(&mut state.new_branch_name)
-                                        .frame(Frame::NONE)
-                                        .hint_text(tr("Filter or type new branch name..."))
-                                        .desired_width(ui.available_width()),
-                                );
-                            });
-                        });
+                .corner_radius(CornerRadius::same(10))
+                .inner_margin(Margin::same(8))
+                .shadow(egui::epaint::Shadow { offset: [0, 8], blur: 20, spread: 0, color: egui::Color32::from_black_alpha(64) })
+                .show(ui, |ui| {
+                    ui.set_width(popup_w);
+                    ui.spacing_mut().item_spacing.y = 4.0;
 
-                    let can_create = !state.new_branch_name.trim().is_empty();
-                    if primary_button(ui, tr("+ New Branch"), Some(108.0), 30.0, can_create, palette).clicked() {
-                        action = Some(OverlayAction::CreateBranch(state.new_branch_name.trim().to_owned()));
-                        state.new_branch_name.clear();
-                        state.open = false;
-                    }
-                });
+                    Frame::new().inner_margin(Margin::symmetric(6, 2)).show(ui, |ui| {
+                        ui.label(RichText::new(tr("Branches")).size(10.0).strong().color(palette.text_muted));
+                    });
 
-                ui.add_space(10.0);
-                let q = state.new_branch_name.trim().to_ascii_lowercase();
-                egui::ScrollArea::vertical().max_height(308.0).show(ui, |ui| {
-                    ui.spacing_mut().item_spacing.y = 5.0;
-                    for b in branches {
-                        if b.archived {
-                            continue;
-                        }
-                        if !q.is_empty() && !b.name.to_ascii_lowercase().contains(&q) {
-                            continue;
-                        }
+                    centered_row(ui, 28.0, |ui| {
                         Frame::new()
-                            .fill(if b.is_current { palette.selected_bg } else { palette.sidebar_bg })
-                            .stroke(Stroke::new(1.0, if b.is_current { palette.selected_border } else { palette.divider }))
-                            .corner_radius(CornerRadius::same(8))
-                            .inner_margin(Margin::symmetric(12, 8))
+                            .fill(palette.input_bg)
+                            .stroke(Stroke::new(1.0, palette.border))
+                            .corner_radius(CornerRadius::same(7))
+                            .inner_margin(Margin::symmetric(8, 3))
                             .show(ui, |ui| {
-                                centered_row(ui, 26.0, |ui| {
-                                    ui_icon(
-                                        ui,
-                                        if b.is_current { Icon::Check } else { Icon::Branch },
-                                        13.0,
-                                        if b.is_current { palette.accent_text } else { palette.text_muted },
+                                ui.set_width((popup_w - 64.0).max(150.0));
+                                centered_row(ui, 20.0, |ui| {
+                                    ui_icon(ui, Icon::Search, 12.5, palette.text_muted);
+                                    let edit_resp = ui.add(
+                                        egui::TextEdit::singleline(&mut state.new_branch_name)
+                                            .frame(Frame::NONE)
+                                            .hint_text(tr("Filter or type new branch name..."))
+                                            .desired_width(ui.available_width()),
                                     );
-                                    ui.label(RichText::new(&b.name).size(12.5).strong().monospace().color(palette.text));
-                                    if b.is_current {
-                                        Frame::new()
-                                            .fill(palette.accent_soft)
-                                            .corner_radius(CornerRadius::same(4))
-                                            .inner_margin(Margin::symmetric(6, 1))
-                                            .show(ui, |ui| {
-                                                ui.label(RichText::new(tr("Current")).size(10.0).color(palette.accent_text));
-                                            });
+                                    if edit_resp.lost_focus()
+                                        && ui.input(|i| i.key_pressed(egui::Key::Enter))
+                                        && !state.new_branch_name.trim().is_empty()
+                                    {
+                                        action = Some(OverlayAction::CreateBranch(state.new_branch_name.trim().to_owned()));
+                                        state.new_branch_name.clear();
+                                        state.open = false;
                                     }
-                                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                        ui.spacing_mut().item_spacing.x = 6.0;
-                                        if !b.is_current {
-                                            if accent_subtle_button(ui, tr("Merge"), Some(58.0), 24.0, palette).clicked() {
-                                                let msg = (!state.merge_message.trim().is_empty()).then(|| state.merge_message.trim().to_owned());
-                                                action = Some(OverlayAction::MergeBranch { source: b.name.clone(), message: msg });
-                                                state.open = false;
-                                            }
-                                            if compact_button(ui, tr("Switch"), Some(58.0), palette).clicked() {
-                                                action = Some(OverlayAction::SwitchBranch(b.name.clone()));
-                                                state.open = false;
-                                            }
-                                        }
-                                    });
                                 });
                             });
-                    }
+
+                        let can_create = !state.new_branch_name.trim().is_empty();
+                        if primary_button(ui, "+", Some(34.0), 28.0, can_create, palette).on_hover_text(tr("+ New Branch")).clicked() {
+                            action = Some(OverlayAction::CreateBranch(state.new_branch_name.trim().to_owned()));
+                            state.new_branch_name.clear();
+                            state.open = false;
+                        }
+                    });
+
+                    ui.add_space(2.0);
+                    let (div_r, _) = ui.allocate_exact_size(Vec2::new(popup_w, 1.0), Sense::hover());
+                    ui.painter().rect_filled(div_r, 0.0, palette.divider);
+                    ui.add_space(2.0);
+
+                    let q = state.new_branch_name.trim().to_ascii_lowercase();
+                    egui::ScrollArea::vertical().id_salt("lorecraft_branch_list").max_height(260.0).show(ui, |ui| {
+                        ui.spacing_mut().item_spacing.y = 3.0;
+                        for b in branches {
+                            if b.archived || (!q.is_empty() && !b.name.to_ascii_lowercase().contains(&q)) {
+                                continue;
+                            }
+                            if let Some(a) = show_branch_dropdown_row(ui, b, &state.merge_message, popup_w, palette) {
+                                action = Some(a);
+                                state.open = false;
+                            }
+                        }
+                    });
                 });
-            });
         });
 
-    if !keep_open {
+    if dismiss_dropdown_on_outside_click(ctx, area_resp.response.rect) {
         state.open = false;
     }
+
+    action
+}
+
+fn show_branch_dropdown_row(ui: &mut Ui, b: &BranchInfo, merge_message: &str, row_w: f32, palette: &LorePalette) -> Option<OverlayAction> {
+    let mut action = None;
+    let merge_w = if b.is_current { 0.0 } else { 54.0 };
+    let main_w = (row_w - merge_w - if b.is_current { 0.0 } else { 6.0 }).max(120.0);
+
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 6.0;
+        let (r, mut resp) = ui.allocate_exact_size(Vec2::new(main_w, 30.0), Sense::click());
+        if resp.hovered() {
+            resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
+        }
+        let p = ui.painter();
+        if b.is_current {
+            p.rect_filled(r, CornerRadius::same(7), palette.selected_bg);
+            p.rect_stroke(r, CornerRadius::same(7), Stroke::new(1.0, palette.selected_border), egui::StrokeKind::Inside);
+        } else if resp.hovered() {
+            p.rect_filled(r, CornerRadius::same(7), palette.hover_bg);
+        }
+
+        paint_icon(
+            p,
+            Rect::from_min_size(Pos2::new(r.min.x + 10.0, r.center().y - 6.0), Vec2::splat(12.0)),
+            if b.is_current { Icon::Check } else { Icon::Branch },
+            if b.is_current { palette.accent_text } else { palette.text_muted },
+        );
+        let clip = Rect::from_min_max(Pos2::new(r.min.x + 28.0, r.min.y), Pos2::new(r.max.x - 8.0, r.max.y));
+        ui.painter_at(clip).text(
+            Pos2::new(clip.min.x, clip.center().y),
+            egui::Align2::LEFT_CENTER,
+            &b.name,
+            egui::FontId::monospace(12.0),
+            if b.is_current { palette.text } else { palette.text_sec },
+        );
+        if resp.clicked() && !b.is_current {
+            action = Some(OverlayAction::SwitchBranch(b.name.clone()));
+        }
+
+        if !b.is_current && accent_subtle_button(ui, tr("Merge"), Some(merge_w), 26.0, palette).clicked() {
+            let msg = (!merge_message.trim().is_empty()).then(|| merge_message.trim().to_owned());
+            action = Some(OverlayAction::MergeBranch { source: b.name.clone(), message: msg });
+        }
+    });
+
     action
 }
 

@@ -8,10 +8,10 @@ use craft_preview_ui::{
     show_word_visual_diff_with_meta,
 };
 use egui::{Color32, CornerRadius, Frame, Margin, Pos2, Rect, RichText, Sense, Stroke, Ui, Vec2};
-use lorecraft_preview::{DocumentContent, DocumentKind, DocumentModel, format_bytes};
+use lorecraft_preview::{DocumentKind, DocumentModel};
 
 use crate::diff_panel::{DiffPanelAction, DiffPanelState, show_embedded_text_diff, toolbar_icon_btn};
-use crate::i18n::{tr, tr_fmt};
+use crate::i18n::tr;
 use crate::icons::{Icon, paint_file_icon_for_path, paint_icon};
 use crate::palette::LorePalette;
 use crate::widgets::paint_badge_pill;
@@ -164,7 +164,6 @@ fn show_doc_toolbar(
         DocumentKind::Presentation => (palette.conflict_fg, palette.conflict_bg),
         DocumentKind::Pdf => (palette.del_fg, palette.del_bg),
     };
-    let stats_summary = doc_stats_summary(model);
     let has_visual_diff = model.word_visual_diff.is_some() || model.pptx_visual_diff.is_some() || model.sheet_visual_diff.is_some();
     let has_text_diff = model.text_diff.is_some();
 
@@ -187,7 +186,6 @@ fn show_doc_toolbar(
             paint_badge_pill(ui.painter(), br, model.format_badge, badge_fg, badge_bg, true);
 
             ui.label(RichText::new(path).size(12.5).strong().monospace().color(palette.text));
-            ui.label(RichText::new(stats_summary).size(11.0).monospace().color(palette.text_muted));
 
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
@@ -246,33 +244,6 @@ fn show_doc_mode_toggle(ui: &mut Ui, mode: &mut DocViewMode, has_visual: bool, h
         paint_icon(p, Rect::from_center_size(cell_r.center(), Vec2::splat(14.0)), icon, fg);
         if resp.on_hover_text(tip).clicked() {
             *mode = item_mode;
-        }
-    }
-}
-
-fn doc_stats_summary(model: &DocumentModel) -> String {
-    let sz = format_bytes(model.new_size.or(model.old_size).unwrap_or(0));
-    match &model.content {
-        DocumentContent::Word { word_count, table_count, .. } => {
-            let w = word_count.to_string();
-            let t = table_count.to_string();
-            if *table_count > 0 {
-                tr_fmt("{size} · {words} words · {tables} tables", &[("size", &sz), ("words", &w), ("tables", &t)])
-            } else {
-                tr_fmt("{size} · {words} words", &[("size", &sz), ("words", &w)])
-            }
-        }
-        DocumentContent::Spreadsheet { sheets } => {
-            let s = sheets.len().to_string();
-            tr_fmt("{size} · {count} sheets", &[("size", &sz), ("count", &s)])
-        }
-        DocumentContent::Presentation { total_slides, .. } => {
-            let s = total_slides.to_string();
-            tr_fmt("{size} · {count} slides", &[("size", &sz), ("count", &s)])
-        }
-        DocumentContent::Pdf { page_count, .. } => {
-            let p = page_count.to_string();
-            tr_fmt("{size} · {count} pages", &[("size", &sz), ("count", &p)])
         }
     }
 }

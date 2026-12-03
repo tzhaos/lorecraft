@@ -27,7 +27,7 @@ use std::time::Duration;
 
 use craft_behavior::placement::Defaults;
 use craft_theme::{Mode, ModeChoice};
-use craft_ui::contract::{BodyCx, Gap, Pad, ShowContainer as _, ThemeScope};
+use craft_ui::contract::{BodyCx, Gap, MoveBandCursor, Pad, ShowContainer as _, ThemeScope};
 use craft_ui::layout_components::Stack;
 use craft_ui::runtime::env::{RootEnv, WindowKey};
 use craft_ui::runtime::frame::{FrameInput, FrameOutput};
@@ -180,6 +180,7 @@ pub struct LoreCraftApp {
     runner: AsyncTaskRunner,
     notifications: NotificationCenter,
     sidebar: SidebarState,
+    sidebar_width: f32,
     diff_panel: DiffPanelState,
     panels: PanelsState,
     wizard: CreateWizardState,
@@ -207,6 +208,7 @@ impl LoreCraftApp {
         i18n::set_language_pref(LanguagePref::from_code(&config.language));
         let suite_theme = SuiteThemeBridge::open(launch.isolated);
         let mut env = RootEnv::default();
+        env.values.set(MoveBandCursor::Arrow);
         suite_theme.apply_to_env(&mut env);
         if (launch.isolated || env.mode == ModeChoice::System) && config.prefer_light_mode {
             env.mode = ModeChoice::Light;
@@ -231,6 +233,7 @@ impl LoreCraftApp {
             runner: AsyncTaskRunner::default(),
             notifications: NotificationCenter::default(),
             sidebar,
+            sidebar_width: 304.0,
             diff_panel,
             panels: PanelsState::default(),
             wizard,
@@ -354,6 +357,15 @@ impl LoreCraftApp {
     pub fn set_overlays_for_automation(&mut self, repo_switcher: bool, command_palette: bool) {
         self.repo_switcher.open = repo_switcher;
         self.command_palette.open = command_palette;
+    }
+
+    /// Automation hook for toggling the anchored Branch Dropdown popover in offscreen visual QA.
+    #[cfg(feature = "snapshot")]
+    pub fn set_branch_dropdown_for_automation(&mut self, open: bool) {
+        if open {
+            self.run_engine(EngineCommand::RefreshBranches);
+        }
+        self.branch_modal.open = open;
     }
 
     /// Automation hook for seeding recent repositories in Welcome / Repo Switcher QA captures.
@@ -893,13 +905,13 @@ fn show_title_bar(ui: &mut Ui, _: &mut BodyCx<'_>, app: &mut LoreCraftApp) {
     let bar_h = title_slot_rect.height().max(32.0);
     let screen = ctx.content_rect();
     let full_bar = Rect::from_min_max(Pos2::new(screen.min.x, title_slot_rect.min.y - 2.0), Pos2::new(screen.max.x, title_slot_rect.max.y + 2.0));
-    let title_inner = Rect::from_min_max(
-        Pos2::new(screen.min.x + 2.0, title_slot_rect.min.y),
-        Pos2::new((screen.max.x - 2.0).max(screen.min.x + 2.0), title_slot_rect.max.y),
-    );
+    let title_inner =
+        Rect::from_min_max(Pos2::new(screen.min.x, title_slot_rect.min.y), Pos2::new(screen.max.x.max(screen.min.x), title_slot_rect.max.y));
     let mut lead_act: Option<TitleBarAction> = None;
     let mut trail_act: Option<TitleBarAction> = None;
     let mut close_requested = false;
+    let mut repo_anchor_x = app.repo_switcher.anchor_x;
+    let mut branch_anchor_x = app.branch_modal.anchor_x;
 
     ui.scope_builder(egui::UiBuilder::new().max_rect(title_inner).id_salt("lorecraft_integrated_titlebar"), |ui| {
         let _ = Stack::new().fill_width().pad(Pad::None).gap(Gap::None).theme(ThemeScope::new().mode(Mode::Dark)).show(ui, |ui, _| {
@@ -927,7 +939,7 @@ fn show_title_bar(ui: &mut Ui, _: &mut BodyCx<'_>, app: &mut LoreCraftApp) {
                             Stroke::new(1.0, palette.border),
                         );
                     }
-                    lead_act = show_title_bar_leading(ui, app, bar_h, &palette);
+                    lead_act = show_title_bar_leading(ui, app, bar_h, &mut repo_anchor_x, &mut branch_anchor_x, &palette);
                 },
                 |ui, _| {
                     trail_act = show_title_bar_trailing(ui, app, bar_h, &palette);
@@ -937,10 +949,14 @@ fn show_title_bar(ui: &mut Ui, _: &mut BodyCx<'_>, app: &mut LoreCraftApp) {
         });
     });
 
+    app.repo_switcher.anchor_x = repo_anchor_x;
+    app.branch_modal.anchor_x = branch_anchor_x;
+
     if let Some(a) = lead_act.or(trail_act) {
         match a {
             TitleBarAction::GoWelcome => {
                 app.repo_switcher.open = false;
+                app.branch_modal.open = false;
                 if app.engine.repo_dir.is_some() {
                     app.run_engine(EngineCommand::CloseRepo);
                 } else {
@@ -948,19 +964,25 @@ fn show_title_bar(ui: &mut Ui, _: &mut BodyCx<'_>, app: &mut LoreCraftApp) {
                 }
             }
             TitleBarAction::ToggleRepoSwitcher => {
+                app.branch_modal.open = false;
                 app.repo_switcher.open = !app.repo_switcher.open;
             }
             TitleBarAction::OpenBranches => {
                 app.repo_switcher.open = false;
-                app.run_engine(EngineCommand::RefreshBranches);
-                app.branch_modal.open = true;
+                let opening = !app.branch_modal.open;
+                if opening {
+                    app.run_engine(EngineCommand::RefreshBranches);
+                }
+                app.branch_modal.open = opening;
             }
             TitleBarAction::OpenCommandPalette => {
                 app.repo_switcher.open = false;
+                app.branch_modal.open = false;
                 app.command_palette.open = !app.command_palette.open;
             }
             TitleBarAction::ToggleRepoSheet => {
                 app.repo_switcher.open = false;
+                app.branch_modal.open = false;
                 if app.is_repo_sheet_open() {
                     app.surface = WorkspaceSurface::Workbench;
                 } else {
@@ -969,6 +991,7 @@ fn show_title_bar(ui: &mut Ui, _: &mut BodyCx<'_>, app: &mut LoreCraftApp) {
             }
             TitleBarAction::ToggleSettings => {
                 app.repo_switcher.open = false;
+                app.branch_modal.open = false;
                 if app.surface == WorkspaceSurface::Settings {
                     app.surface = WorkspaceSurface::Workbench;
                 } else {
@@ -977,6 +1000,7 @@ fn show_title_bar(ui: &mut Ui, _: &mut BodyCx<'_>, app: &mut LoreCraftApp) {
             }
             TitleBarAction::JumpToFirstConflict => {
                 app.repo_switcher.open = false;
+                app.branch_modal.open = false;
                 app.surface = WorkspaceSurface::Workbench;
                 if let Some(first_c) = app.engine.status_entries.iter().find(|e| e.conflict_unresolved).map(|e| e.path.clone()) {
                     app.run_engine(EngineCommand::SelectWorkingFile(first_c));
@@ -991,7 +1015,14 @@ fn show_title_bar(ui: &mut Ui, _: &mut BodyCx<'_>, app: &mut LoreCraftApp) {
     }
 }
 
-fn show_title_bar_leading(ui: &mut Ui, app: &LoreCraftApp, bar_h: f32, palette: &LorePalette) -> Option<TitleBarAction> {
+fn show_title_bar_leading(
+    ui: &mut Ui,
+    app: &LoreCraftApp,
+    bar_h: f32,
+    repo_anchor_x: &mut f32,
+    branch_anchor_x: &mut f32,
+    palette: &LorePalette,
+) -> Option<TitleBarAction> {
     let mut act = None;
     ui.spacing_mut().item_spacing.x = 4.0;
     ui.add_space(6.0);
@@ -1015,7 +1046,9 @@ fn show_title_bar_leading(ui: &mut Ui, app: &LoreCraftApp, bar_h: f32, palette: 
 
     if let Some(repo_name) = app.engine.repo_name() {
         ui.add_space(2.0);
-        if titlebar_breadcrumb_btn(ui, None, &repo_name, app.repo_switcher.open, bar_h, palette).on_hover_text(tr("Switch Repository")).clicked() {
+        let repo_resp = titlebar_breadcrumb_btn(ui, None, &repo_name, app.repo_switcher.open, bar_h, palette);
+        *repo_anchor_x = repo_resp.rect.min.x;
+        if repo_resp.on_hover_text(tr("Switch Repository")).clicked() {
             act = Some(TitleBarAction::ToggleRepoSwitcher);
         }
 
@@ -1023,10 +1056,9 @@ fn show_title_bar_leading(ui: &mut Ui, app: &LoreCraftApp, bar_h: f32, palette: 
         ui.painter().text(slash_r.center(), egui::Align2::CENTER_CENTER, "/", egui::FontId::proportional(12.5), palette.text_muted);
 
         let branch_name = if app.engine.head.branch_name.is_empty() { "main" } else { app.engine.head.branch_name.as_str() };
-        if titlebar_breadcrumb_btn(ui, Some(Icon::Branch), branch_name, app.branch_modal.open, bar_h, palette)
-            .on_hover_text(tr("Switch or Manage Branches"))
-            .clicked()
-        {
+        let br_resp = titlebar_breadcrumb_btn(ui, Some(Icon::Branch), branch_name, app.branch_modal.open, bar_h, palette);
+        *branch_anchor_x = br_resp.rect.min.x;
+        if br_resp.on_hover_text(tr("Switch or Manage Branches")).clicked() {
             act = Some(TitleBarAction::OpenBranches);
         }
     } else {
@@ -1218,26 +1250,47 @@ fn show_workbench_body(ui: &mut Ui, _: &mut BodyCx<'_>, app: &mut LoreCraftApp) 
         return;
     }
 
-    // Core 2-pane Workbench: Lean 304px Left Sidebar + Right Main Inspector
+    // Core 2-pane Workbench: Draggable Left Sidebar + Explicit Splitter Handle + Right Main Inspector
+    let max_sb = (ui.available_width() - 360.0).clamp(260.0, 520.0);
+    app.sidebar_width = app.sidebar_width.clamp(220.0, max_sb);
+    let body_left = ui.available_rect_before_wrap().min.x;
+
     let mut sidebar_action = None;
-    let sidebar_resp = egui::Panel::left("lorecraft_sidebar")
-        .resizable(true)
+    egui::Panel::left("lorecraft_sidebar")
+        .resizable(false)
         .show_separator_line(false)
-        .default_size(304.0)
-        .min_size(260.0)
-        .max_size(440.0)
+        .exact_size(app.sidebar_width)
         .frame(Frame::new().fill(palette.sidebar_bg))
         .show(ui, |ui| {
             sidebar_action = show_sidebar(ui, &app.engine, &mut app.sidebar, &app.config.default_identity, &palette);
         });
-    let sb_rect = sidebar_resp.response.rect;
-    let div_x = sb_rect.max.x - 0.5;
-    ui.ctx()
-        .layer_painter(sidebar_resp.response.layer_id)
-        .line_segment([Pos2::new(div_x, sb_rect.min.y), Pos2::new(div_x, sb_rect.max.y)], Stroke::new(1.0, palette.border));
     if let Some(a) = sidebar_action {
         app.handle_sidebar_action(&ctx, a);
     }
+
+    // Dedicated 5px interactive resize splitter (paints crisp 1px border, highlights Cobalt on hover/drag, double-click resets)
+    egui::Panel::left("lorecraft_sidebar_splitter").resizable(false).show_separator_line(false).exact_size(5.0).frame(Frame::NONE).show(ui, |ui| {
+        let avail = ui.available_size();
+        let (r, mut resp) = ui.allocate_exact_size(avail, Sense::click_and_drag());
+        let active = resp.hovered() || resp.dragged();
+        if active {
+            resp = resp.on_hover_cursor(egui::CursorIcon::ResizeHorizontal);
+        }
+        let p = ui.painter();
+        let cx = r.center().x.round();
+        p.rect_filled(Rect::from_min_max(r.min, Pos2::new(cx, r.max.y)), 0.0, palette.sidebar_bg);
+        p.rect_filled(Rect::from_min_max(Pos2::new(cx, r.min.y), r.max), 0.0, palette.canvas_bg);
+        let stroke = if active { Stroke::new(2.0, palette.accent) } else { Stroke::new(1.0, palette.border) };
+        p.line_segment([Pos2::new(cx, r.min.y), Pos2::new(cx, r.max.y)], stroke);
+
+        if resp.double_clicked() {
+            app.sidebar_width = 304.0;
+        } else if resp.dragged()
+            && let Some(pos) = resp.interact_pointer_pos()
+        {
+            app.sidebar_width = (pos.x - body_left).clamp(220.0, max_sb);
+        }
+    });
 
     let mut diff_action = None;
     egui::CentralPanel::default().frame(Frame::new().fill(palette.canvas_bg)).show(ui, |ui| {

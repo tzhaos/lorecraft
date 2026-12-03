@@ -831,6 +831,14 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
 
+    // 23: Simplified Chinese Light Branch Dropdown Menu (anchored under Branch breadcrumb)
+    driver.app_mut().set_branch_dropdown_for_automation(true);
+    if let Err(e) = driver.capture_png(&out_dir.join("23_zh_light_branch_dropdown.png")) {
+        eprintln!("capture 23 failed: {e}");
+        return ExitCode::FAILURE;
+    }
+    driver.app_mut().set_branch_dropdown_for_automation(false);
+
     eprintln!("Captured LoreCraft v3 QA screenshots in {}", out_dir.display());
     ExitCode::SUCCESS
 }
