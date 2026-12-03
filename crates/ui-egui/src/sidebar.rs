@@ -3,7 +3,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, Local};
-use egui::{Color32, CornerRadius, Frame, Margin, Pos2, Rect, RichText, Sense, Stroke, Ui, Vec2};
+use craft_shell_ui::{CRAFT_FOOTER_H, ChipStyle, IslandFooterSpec, inverted_filter_chip, paint_hairline_chip, show_island_footer, underline_tabs};
+use egui::{Color32, CornerRadius, CursorIcon, Frame, Margin, Pos2, Rect, RichText, Sense, Stroke, Ui, Vec2};
 use lorecraft_backend::{ChangeAction, RevisionSummary, StatusEntry};
 use lorecraft_engine::{ActiveSelection, DagRowLayout, LoreEngine, SidebarTab};
 
@@ -12,10 +13,55 @@ use crate::icons::{CheckState, Icon, intent_checkbox, paint_icon, ui_file_icon, 
 use crate::palette::LorePalette;
 use crate::widgets::centered_row;
 
+/// Category filter chip in the Changes sidebar (`V5-L01`: All / Docs / Images / Code).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SidebarFileFilter {
+    #[default]
+    All,
+    Docs,
+    Images,
+    Code,
+}
+
+impl SidebarFileFilter {
+    fn matches(self, path: &str) -> bool {
+        if self == Self::All {
+            return true;
+        }
+        let ext = path.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+        match self {
+            Self::All => true,
+            Self::Docs => matches!(ext.as_str(), "docx" | "doc" | "rtf" | "pptx" | "xlsx" | "xls" | "ods" | "pdf" | "md" | "markdown" | "txt"),
+            Self::Images => matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "webp" | "gif" | "bmp" | "tif" | "tiff" | "svg" | "psd"),
+            Self::Code => matches!(
+                ext.as_str(),
+                "rs" | "py"
+                    | "ts"
+                    | "tsx"
+                    | "js"
+                    | "jsx"
+                    | "json"
+                    | "toml"
+                    | "yaml"
+                    | "yml"
+                    | "csv"
+                    | "sh"
+                    | "ps1"
+                    | "c"
+                    | "cpp"
+                    | "h"
+                    | "go"
+                    | "java"
+            ),
+        }
+    }
+}
+
 /// Mutable form state for the sidebar filters, folder collapse state, and commit/metadata composer.
 #[derive(Clone, Debug)]
 pub struct SidebarState {
     pub tab: SidebarTab,
+    pub file_filter: SidebarFileFilter,
     pub filter_query: String,
     pub group_by_folder: bool,
     pub collapsed_folders: BTreeSet<String>,
@@ -33,6 +79,7 @@ impl Default for SidebarState {
     fn default() -> Self {
         Self {
             tab: SidebarTab::Changes,
+            file_filter: SidebarFileFilter::All,
             filter_query: String::new(),
             group_by_folder: true,
             collapsed_folders: BTreeSet::new(),
@@ -64,7 +111,7 @@ pub enum SidebarAction {
     RefreshHistory,
 }
 
-/// Renders the complete `304px` left sidebar (`Changes` | `History`) matching `V3-D01 / V3-L01 / V3-D05 / V3-L04`.
+/// Renders the floating left sidebar island (`Changes` | `History`) aligned 1:1 with `V5-L01` / `V5-D01` / `V5-L04`.
 pub fn show_sidebar(
     ui: &mut Ui,
     engine: &LoreEngine,
@@ -73,60 +120,18 @@ pub fn show_sidebar(
     palette: &LorePalette,
 ) -> Option<SidebarAction> {
     let mut action = None;
+    ui.spacing_mut().item_spacing.y = 0.0;
 
-    // 1. Top Tab Bar (`h = 42px`, aligned flush with right-hand file toolbar)
-    Frame::new().inner_margin(Margin::symmetric(10, 7)).show(ui, |ui| {
-        ui.columns(2, |cols| {
-            let c_active = state.tab == SidebarTab::Changes;
-            let (c_rect, c_resp) = cols[0].allocate_exact_size(Vec2::new(cols[0].available_width(), 28.0), Sense::click());
-            let cp = cols[0].painter();
-            if c_active {
-                cp.rect_filled(c_rect, CornerRadius::same(7), palette.chrome_elev);
-                cp.rect_stroke(c_rect, CornerRadius::same(7), Stroke::new(1.0, palette.border), egui::StrokeKind::Inside);
-            } else if c_resp.hovered() {
-                cp.rect_filled(c_rect, CornerRadius::same(7), palette.hover_bg);
-            }
-            let c_lbl_col = if c_active { palette.text } else { palette.text_sec };
-            let c_lbl = cp.layout_no_wrap(tr("Changes").to_owned(), egui::FontId::proportional(12.5), c_lbl_col);
-            let c_lbl_size = c_lbl.size();
-            let count_txt = engine.status_entries.len().to_string();
-            let count_w = (count_txt.len() as f32 * 7.5 + 14.0).max(24.0);
-            let gap = 6.0;
-            let group_w = c_lbl_size.x + gap + count_w;
-            let gx = c_rect.center().x - group_w * 0.5;
-            cp.galley(Pos2::new(gx, c_rect.center().y - c_lbl_size.y * 0.5), c_lbl, c_lbl_col);
-            let pill_r = Rect::from_min_size(Pos2::new(gx + c_lbl_size.x + gap, c_rect.center().y - 8.5), Vec2::new(count_w, 17.0));
-            cp.rect_filled(pill_r, CornerRadius::same(8), palette.accent_soft);
-            cp.text(pill_r.center(), egui::Align2::CENTER_CENTER, count_txt, egui::FontId::monospace(10.5), palette.accent_text);
-            if c_resp.clicked() {
-                state.tab = SidebarTab::Changes;
-            }
-
-            let h_active = state.tab == SidebarTab::History;
-            let (h_rect, h_resp) = cols[1].allocate_exact_size(Vec2::new(cols[1].available_width(), 28.0), Sense::click());
-            let hp = cols[1].painter();
-            if h_active {
-                hp.rect_filled(h_rect, CornerRadius::same(7), palette.chrome_elev);
-                hp.rect_stroke(h_rect, CornerRadius::same(7), Stroke::new(1.0, palette.border), egui::StrokeKind::Inside);
-            } else if h_resp.hovered() {
-                hp.rect_filled(h_rect, CornerRadius::same(7), palette.hover_bg);
-            }
-            let h_lbl_col = if h_active { palette.text } else { palette.text_sec };
-            let h_lbl = hp.layout_no_wrap(tr("History").to_owned(), egui::FontId::proportional(12.5), h_lbl_col);
-            let h_lbl_size = h_lbl.size();
-            let h_group_w = 13.0 + 6.0 + h_lbl_size.x;
-            let hx = h_rect.center().x - h_group_w * 0.5;
-            let h_icon_r = Rect::from_min_size(Pos2::new(hx, h_rect.center().y - 6.5), Vec2::splat(13.0));
-            paint_icon(hp, h_icon_r, Icon::Clock, if h_active { palette.accent_text } else { palette.text_sec });
-            hp.galley(Pos2::new(h_icon_r.max.x + 6.0, h_rect.center().y - h_lbl_size.y * 0.5), h_lbl, h_lbl_col);
-            if h_resp.clicked() {
-                state.tab = SidebarTab::History;
-                action = Some(SidebarAction::RefreshHistory);
-            }
-        });
-    });
-
-    paint_hairline(ui, palette.border);
+    // 1. Suite-standard 36px underline tab bar (`V5-L01`: 更改 | 历史)
+    let active_tab = if state.tab == SidebarTab::Changes { 0 } else { 1 };
+    if let Some(next_tab) = underline_tabs(ui, "lorecraft_sidebar_tabs", &[tr("Changes"), tr("History")], active_tab, &palette.suite) {
+        if next_tab == 0 {
+            state.tab = SidebarTab::Changes;
+        } else {
+            state.tab = SidebarTab::History;
+            action = Some(SidebarAction::RefreshHistory);
+        }
+    }
 
     match state.tab {
         SidebarTab::Changes => {
@@ -148,44 +153,69 @@ fn kv_add_open_id() -> egui::Id {
     egui::Id::NULL.with("lorecraft_kv_add_open")
 }
 
+fn entry_matches_filters(entry: &StatusEntry, filter: SidebarFileFilter, query: &str) -> bool {
+    if !filter.matches(&entry.path) {
+        return false;
+    }
+    query.is_empty() || entry.path.to_ascii_lowercase().contains(query)
+}
+
 fn show_changes_sidebar(ui: &mut Ui, engine: &LoreEngine, state: &mut SidebarState, palette: &LorePalette) -> Option<SidebarAction> {
     let mut action = None;
     let total = engine.status_entries.len();
     let staged = engine.staged_count();
 
-    // 2. Lean Filter Row (`V3-D01` / `V3-L01`): Search input + compact icon-only Refresh button
-    Frame::new().fill(palette.sidebar_bg).inner_margin(Margin::symmetric(10, 8)).show(ui, |ui| {
-        centered_row(ui, 28.0, |ui| {
+    // 2. Inverted monochrome filter chips (`全部 / 文档 / 图片 / 代码`) + crisp 26px search bar (`V5-L01`)
+    Frame::new().inner_margin(Margin { left: 10, right: 10, top: 8, bottom: 6 }).show(ui, |ui| {
+        ui.spacing_mut().item_spacing.y = 6.0;
+        ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
-            let refresh_w = 28.0;
-            let search_w = (ui.available_width() - refresh_w - 6.0).max(120.0);
+            for (kind, lbl) in [
+                (SidebarFileFilter::All, tr("All")),
+                (SidebarFileFilter::Docs, tr("Docs")),
+                (SidebarFileFilter::Images, tr("Images")),
+                (SidebarFileFilter::Code, tr("Code")),
+            ] {
+                if inverted_filter_chip(ui, lbl, state.file_filter == kind, &palette.suite).clicked() {
+                    state.file_filter = kind;
+                }
+            }
+        });
+
+        centered_row(ui, 26.0, |ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            let search_w = (ui.available_width() - 26.0 - 6.0).max(120.0);
             Frame::new()
-                .fill(palette.input_bg)
-                .stroke(Stroke::new(1.0, palette.border))
-                .corner_radius(CornerRadius::same(7))
-                .inner_margin(Margin::symmetric(8, 3))
+                .fill(palette.suite.chip)
+                .stroke(Stroke::new(1.0, palette.suite.border))
+                .corner_radius(CornerRadius::same(6))
+                .inner_margin(Margin::symmetric(8, 2))
                 .show(ui, |ui| {
                     ui.set_width((search_w - 16.0).max(80.0));
                     centered_row(ui, 20.0, |ui| {
-                        ui_icon(ui, Icon::Search, 13.0, palette.text_muted);
+                        ui_icon(ui, Icon::Search, 11.5, palette.text_muted);
                         ui.add(
                             egui::TextEdit::singleline(&mut state.filter_query)
                                 .frame(Frame::NONE)
                                 .hint_text(tr("Filter files..."))
+                                .font(egui::FontId::proportional(11.0))
                                 .desired_width(ui.available_width()),
                         );
                     });
                 });
 
-            let (scan_rect, scan_resp) = ui.allocate_exact_size(Vec2::splat(refresh_w), Sense::click());
+            let (scan_rect, mut scan_resp) = ui.allocate_exact_size(Vec2::splat(26.0), Sense::click());
+            if scan_resp.hovered() {
+                scan_resp = scan_resp.on_hover_cursor(CursorIcon::PointingHand);
+            }
             let sp = ui.painter();
             if scan_resp.hovered() {
-                sp.rect_filled(scan_rect, CornerRadius::same(7), palette.hover_bg);
-                sp.rect_stroke(scan_rect, CornerRadius::same(7), Stroke::new(1.0, palette.border), egui::StrokeKind::Inside);
+                sp.rect_filled(scan_rect, CornerRadius::same(6), palette.hover_bg);
+                sp.rect_stroke(scan_rect, CornerRadius::same(6), Stroke::new(1.0, palette.border), egui::StrokeKind::Inside);
             }
             paint_icon(
                 sp,
-                Rect::from_center_size(scan_rect.center(), Vec2::splat(14.0)),
+                Rect::from_center_size(scan_rect.center(), Vec2::splat(13.0)),
                 Icon::Refresh,
                 if scan_resp.hovered() { palette.text } else { palette.text_sec },
             );
@@ -195,98 +225,28 @@ fn show_changes_sidebar(ui: &mut Ui, engine: &LoreEngine, state: &mut SidebarSta
         });
     });
 
-    // 3. Clean Selection Bar (`V3-D01` / `V3-L01`): Custom Indigo Checkbox + "N / M staged" + [Tree | List] toggle
-    Frame::new().fill(palette.sidebar_bg).inner_margin(Margin::symmetric(12, 4)).show(ui, |ui| {
-        centered_row(ui, 24.0, |ui| {
-            let chk_state = if total > 0 && staged == total {
-                CheckState::Checked
-            } else if staged > 0 {
-                CheckState::Indeterminate
-            } else {
-                CheckState::Unchecked
-            };
-            if intent_checkbox(ui, chk_state, palette.accent, palette.input_bg, palette.border).clicked() {
-                let all_paths: Vec<String> = engine.status_entries.iter().map(|e| e.path.clone()).collect();
-                action = Some(if chk_state == CheckState::Checked {
-                    SidebarAction::UnstagePaths(all_paths)
-                } else {
-                    SidebarAction::StagePaths(all_paths)
-                });
-            }
-            ui.add_space(4.0);
-            let staged_s = staged.to_string();
-            let total_s = total.to_string();
-            ui.label(
-                RichText::new(tr_fmt("{staged} / {total} staged", &[("staged", &staged_s), ("total", &total_s)])).size(11.5).color(palette.text_sec),
-            );
-
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                // Compact [Tree | List] view toggle icons neatly aligned on the right
-                let (tog_rect, _) = ui.allocate_exact_size(Vec2::new(50.0, 22.0), Sense::hover());
-                ui.painter().rect_filled(tog_rect, CornerRadius::same(5), palette.input_bg);
-                ui.painter().rect_stroke(tog_rect, CornerRadius::same(5), Stroke::new(1.0, palette.divider), egui::StrokeKind::Inside);
-
-                let left_r = Rect::from_min_size(Pos2::new(tog_rect.min.x + 2.0, tog_rect.min.y + 2.0), Vec2::new(22.0, 18.0));
-                let right_r = Rect::from_min_size(Pos2::new(tog_rect.min.x + 26.0, tog_rect.min.y + 2.0), Vec2::new(22.0, 18.0));
-                let l_resp = ui.interact(left_r, ui.scope_id().with("view_tree"), Sense::click()).on_hover_text(tr("Tree view"));
-                let r_resp = ui.interact(right_r, ui.scope_id().with("view_flat"), Sense::click()).on_hover_text(tr("Flat list"));
-
-                if state.group_by_folder {
-                    ui.painter().rect_filled(left_r, CornerRadius::same(4), palette.accent_soft);
-                    ui.painter().rect_stroke(left_r, CornerRadius::same(4), Stroke::new(1.0, palette.accent_border), egui::StrokeKind::Inside);
-                } else {
-                    ui.painter().rect_filled(right_r, CornerRadius::same(4), palette.accent_soft);
-                    ui.painter().rect_stroke(right_r, CornerRadius::same(4), Stroke::new(1.0, palette.accent_border), egui::StrokeKind::Inside);
-                }
-                paint_icon(
-                    ui.painter(),
-                    left_r.shrink(3.0),
-                    Icon::Tree,
-                    if state.group_by_folder { palette.accent_text } else { palette.text_muted },
-                );
-                paint_icon(
-                    ui.painter(),
-                    right_r.shrink(3.0),
-                    Icon::List,
-                    if !state.group_by_folder { palette.accent_text } else { palette.text_muted },
-                );
-
-                if l_resp.clicked() && !state.group_by_folder {
-                    state.group_by_folder = true;
-                    action = Some(SidebarAction::ToggleGroupByFolder(true));
-                }
-                if r_resp.clicked() && state.group_by_folder {
-                    state.group_by_folder = false;
-                    action = Some(SidebarAction::ToggleGroupByFolder(false));
-                }
-            });
-        });
-    });
-    paint_hairline(ui, palette.divider);
-
-    // 4. Scrollable File Tree / List occupying all remaining space above pinned Commit Composer
+    // 3. Scrollable File Tree / List occupying all space above pinned Composer + 26px Island Footer
     let kv_add_open = ui.ctx().data_mut(|d| d.get_temp::<bool>(kv_add_open_id()).unwrap_or(state.show_meta_input));
     let extra_meta_h = if kv_add_open { 58.0 + if state.metadata_pairs.is_empty() { 0.0 } else { 26.0 } } else { 0.0 };
-    let composer_h = 158.0 + extra_meta_h;
-    let list_h = (ui.available_height() - composer_h).max(110.0);
+    let composer_h = 154.0 + extra_meta_h;
+    let list_h = (ui.available_height() - composer_h - CRAFT_FOOTER_H).max(96.0);
     let query = state.filter_query.trim().to_ascii_lowercase();
 
     egui::ScrollArea::vertical().id_salt("changes_tree_scroll").min_scrolled_height(list_h).max_height(list_h).show(ui, |ui| {
         ui.set_min_height(list_h);
         ui.set_width(ui.available_width());
-        ui.add_space(4.0);
+        ui.add_space(2.0);
 
         if engine.status_entries.is_empty() {
             ui.add_space(32.0);
             ui.vertical_centered(|ui| {
-                ui.label(RichText::new(tr("Working tree is clean")).size(13.0).strong().color(palette.text_sec));
-                ui.label(RichText::new(tr("Edit or add assets, or click Rescan.")).size(11.5).color(palette.text_muted));
+                ui.label(RichText::new(tr("Working tree is clean")).size(12.5).strong().color(palette.text_sec));
+                ui.label(RichText::new(tr("Edit or add assets, or click Rescan.")).size(11.0).color(palette.text_muted));
             });
         } else if state.group_by_folder {
-            // Render root-level files directly at the top WITHOUT any synthetic `./` folder header
             for group in engine.folder_groups.iter().filter(|g| is_root_dir(&g.dir)) {
                 for entry in &group.entries {
-                    if !query.is_empty() && !entry.path.to_ascii_lowercase().contains(&query) {
+                    if !entry_matches_filters(entry, state.file_filter, &query) {
                         continue;
                     }
                     if let Some(a) = render_status_row(ui, entry, &engine.selection, palette, RowIndent::TreeRoot) {
@@ -295,12 +255,9 @@ fn show_changes_sidebar(ui: &mut Ui, engine: &LoreEngine, state: &mut SidebarSta
                 }
             }
 
-            // Render real subdirectories with clean folder rows (icon + name + file count only)
             for group in engine.folder_groups.iter().filter(|g| !is_root_dir(&g.dir)) {
-                if !query.is_empty()
-                    && !group.dir.to_ascii_lowercase().contains(&query)
-                    && !group.entries.iter().any(|e| e.path.to_ascii_lowercase().contains(&query))
-                {
+                let matching: Vec<&StatusEntry> = group.entries.iter().filter(|e| entry_matches_filters(e, state.file_filter, &query)).collect();
+                if matching.is_empty() && (state.file_filter != SidebarFileFilter::All || !group.dir.to_ascii_lowercase().contains(&query)) {
                     continue;
                 }
                 let collapsed = state.collapsed_folders.contains(&group.dir);
@@ -309,10 +266,7 @@ fn show_changes_sidebar(ui: &mut Ui, engine: &LoreEngine, state: &mut SidebarSta
                     action = Some(a);
                 }
                 if !collapsed {
-                    for entry in &group.entries {
-                        if !query.is_empty() && !entry.path.to_ascii_lowercase().contains(&query) {
-                            continue;
-                        }
+                    for entry in matching {
                         if let Some(a) = render_status_row(ui, entry, &engine.selection, palette, RowIndent::TreeChild) {
                             action = Some(a);
                         }
@@ -321,7 +275,7 @@ fn show_changes_sidebar(ui: &mut Ui, engine: &LoreEngine, state: &mut SidebarSta
             }
         } else {
             for entry in &engine.status_entries {
-                if !query.is_empty() && !entry.path.to_ascii_lowercase().contains(&query) {
+                if !entry_matches_filters(entry, state.file_filter, &query) {
                     continue;
                 }
                 if let Some(a) = render_status_row(ui, entry, &engine.selection, palette, RowIndent::Flat) {
@@ -331,14 +285,47 @@ fn show_changes_sidebar(ui: &mut Ui, engine: &LoreEngine, state: &mut SidebarSta
         }
     });
 
-    paint_hairline(ui, palette.border);
+    paint_hairline(ui, palette.divider);
 
-    // 5. Pinned Bottom Lean Commit Composer & Collapsible 1-Line Metadata Strip (`V3-D01` / `V3-L01`)
+    // 4. Flat hairline Commit Composer (`V5-L01`: NO nested card-in-card!)
     if let Some(a) = show_commit_composer(ui, engine, state, palette) {
         action = Some(a);
     }
 
+    // 5. Embedded 26px Sidebar Island Footer (`13 项 · 已暂存 2` | clickable `树形` / `平铺` toggle)
+    if show_changes_island_footer(ui, total, staged, state.group_by_folder, palette) {
+        state.group_by_folder = !state.group_by_folder;
+        action = Some(SidebarAction::ToggleGroupByFolder(state.group_by_folder));
+    }
+
     action
+}
+
+fn show_changes_island_footer(ui: &mut Ui, total: usize, staged: usize, group_by_folder: bool, palette: &LorePalette) -> bool {
+    let mut toggled = false;
+    paint_hairline(ui, palette.divider);
+    Frame::new().inner_margin(Margin::symmetric(12, 0)).show(ui, |ui| {
+        ui.set_min_height(CRAFT_FOOTER_H - 1.0);
+        ui.set_max_height(CRAFT_FOOTER_H - 1.0);
+        ui.horizontal_centered(|ui| {
+            let total_s = total.to_string();
+            let staged_s = staged.to_string();
+            let left = tr_fmt("{count} items · {staged} staged", &[("count", &total_s), ("staged", &staged_s)]);
+            ui.label(RichText::new(left).size(10.5).monospace().color(palette.text_muted));
+
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let mode_lbl = if group_by_folder { tr("Tree") } else { tr("Flat") };
+                let resp = ui
+                    .add(egui::Label::new(RichText::new(mode_lbl).size(10.5).color(palette.text_muted)).sense(Sense::click()))
+                    .on_hover_cursor(CursorIcon::PointingHand)
+                    .on_hover_text(if group_by_folder { tr("Flat list") } else { tr("Tree view") });
+                if resp.clicked() {
+                    toggled = true;
+                }
+            });
+        });
+    });
+    toggled
 }
 
 fn is_root_dir(dir: &str) -> bool {
@@ -502,27 +489,36 @@ fn show_commit_composer(ui: &mut Ui, engine: &LoreEngine, state: &mut SidebarSta
     let mut action = None;
     let staged = engine.staged_count();
 
-    Frame::new().fill(palette.sidebar_bg).inner_margin(Margin::symmetric(12, 10)).show(ui, |ui| {
-        // Unified clean commit message card (Summary + hairline + Description)
+    Frame::new().inner_margin(Margin::symmetric(10, 10)).show(ui, |ui| {
+        // Two clearly separated rounded input boxes: Summary (required) + Description (optional)
         Frame::new()
             .fill(palette.input_bg)
             .stroke(Stroke::new(1.0, palette.border))
-            .corner_radius(CornerRadius::same(8))
-            .inner_margin(Margin::symmetric(10, 7))
+            .corner_radius(CornerRadius::same(6))
+            .inner_margin(Margin::symmetric(9, 6))
             .show(ui, |ui| {
                 ui.add(
                     egui::TextEdit::singleline(&mut state.commit_summary)
                         .frame(Frame::NONE)
                         .hint_text(tr("Summary (required)"))
+                        .font(egui::FontId::proportional(11.5))
                         .desired_width(f32::INFINITY),
                 );
-                ui.add_space(4.0);
-                paint_hairline(ui, palette.divider);
-                ui.add_space(4.0);
+            });
+
+        ui.add_space(6.0);
+
+        Frame::new()
+            .fill(palette.input_bg)
+            .stroke(Stroke::new(1.0, palette.border))
+            .corner_radius(CornerRadius::same(6))
+            .inner_margin(Margin::symmetric(9, 6))
+            .show(ui, |ui| {
                 ui.add(
                     egui::TextEdit::multiline(&mut state.commit_description)
                         .frame(Frame::NONE)
                         .hint_text(tr("Description (optional)"))
+                        .font(egui::FontId::proportional(11.0))
                         .desired_rows(2)
                         .desired_width(f32::INFINITY),
                 );
@@ -777,7 +773,9 @@ fn show_history_sidebar(ui: &mut Ui, engine: &LoreEngine, state: &mut SidebarSta
     paint_hairline(ui, palette.divider);
 
     let q = state.history_query.trim().to_ascii_lowercase();
-    egui::ScrollArea::vertical().id_salt("history_list").show(ui, |ui| {
+    let list_h = (ui.available_height() - CRAFT_FOOTER_H).max(100.0);
+    egui::ScrollArea::vertical().id_salt("history_list").min_scrolled_height(list_h).max_height(list_h).show(ui, |ui| {
+        ui.set_min_height(list_h);
         ui.spacing_mut().item_spacing.y = 0.0;
         ui.add_space(4.0);
         let mut shown = 0usize;
@@ -793,7 +791,8 @@ fn show_history_sidebar(ui: &mut Ui, engine: &LoreEngine, state: &mut SidebarSta
                 ActiveSelection::HistoryRevision { revision, .. } if revision == &rev.revision || revision == &rev_num_str
             );
             let is_head = idx == 0;
-            if render_history_row(ui, rev, dag, is_selected, is_head, palette) {
+            let branch_tag = if is_head && !engine.head.branch_name.is_empty() { Some(engine.head.branch_name.as_str()) } else { None };
+            if render_history_row(ui, rev, dag, branch_tag, is_selected, is_head, palette) {
                 action = Some(SidebarAction::InspectRevision(rev.revision.clone()));
             }
         }
@@ -804,6 +803,12 @@ fn show_history_sidebar(ui: &mut Ui, engine: &LoreEngine, state: &mut SidebarSta
             });
         }
     });
+
+    // Embedded 26px History Island Footer (`V5-L04`: `3 条提交 · 2 个分支`)
+    let commits_s = engine.history.len().to_string();
+    let branches_s = engine.branches.iter().filter(|b| !b.archived).count().max(1).to_string();
+    let footer_left = tr_fmt("{commits} commits · {branches} branches", &[("commits", &commits_s), ("branches", &branches_s)]);
+    show_island_footer(ui, IslandFooterSpec { left: &footer_left, right: "", left_is_error: false, left_accent: None }, &palette.suite);
 
     action
 }
@@ -825,82 +830,85 @@ fn render_history_row(
     ui: &mut Ui,
     rev: &RevisionSummary,
     dag: Option<&DagRowLayout>,
+    branch_tag: Option<&str>,
     is_selected: bool,
     is_head: bool,
     palette: &LorePalette,
 ) -> bool {
     let row_h = if rev.custom_metadata.is_empty() { 68.0 } else { 88.0 };
-    let (rect, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), row_h), Sense::click());
+    let (rect, mut resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), row_h), Sense::click());
+    if resp.hovered() {
+        resp = resp.on_hover_cursor(CursorIcon::PointingHand);
+    }
     let painter = ui.painter_at(rect);
 
-    let graph_w = 32.0;
+    // Flat selection highlight spanning the full row (ZERO nested card-in-card!)
+    let bg_r = Rect::from_min_max(Pos2::new(rect.min.x + 6.0, rect.min.y + 2.0), Pos2::new(rect.max.x - 6.0, rect.max.y - 2.0));
+    if is_selected {
+        painter.rect_filled(bg_r, CornerRadius::same(6), palette.selected_bg);
+    } else if resp.hovered() {
+        painter.rect_filled(bg_r, CornerRadius::same(6), palette.hover_bg);
+    }
+
+    let graph_w = 34.0;
     if let Some(layout) = dag {
         paint_dag_gutter(&painter, rect, layout, is_head, is_selected, palette);
     }
 
-    // Rounded revision card to the right of the 2-lane DAG gutter (`V3-D05` / `V3-L04`)
-    let card_r = Rect::from_min_max(Pos2::new(rect.min.x + graph_w, rect.min.y + 4.0), Pos2::new(rect.max.x - 8.0, rect.max.y - 4.0));
-    let (fill, stroke) = if is_selected {
-        (palette.selected_bg, Stroke::new(1.0, palette.selected_border))
-    } else if resp.hovered() {
-        (palette.hover_bg, Stroke::new(1.0, palette.border))
-    } else {
-        (palette.card_bg, Stroke::new(1.0, palette.divider))
-    };
-    painter.rect_filled(card_r, CornerRadius::same(8), fill);
-    painter.rect_stroke(card_r, CornerRadius::same(8), stroke, egui::StrokeKind::Inside);
+    let content_x = rect.min.x + graph_w + 8.0;
+    let content_right = rect.max.x - 12.0;
 
-    // Row 1: `#N` badge + short hash + right-aligned timestamp
+    // Row 1: `#N` + neutral hairline branch/hash chip + right timestamp
     let num_txt = format!("#{}", rev.revision_number);
-    let mut hx = card_r.min.x + 9.0;
-    if is_selected {
-        let ng = painter.layout_no_wrap(num_txt, egui::FontId::monospace(10.5), palette.on_accent);
-        let nr = Rect::from_min_size(Pos2::new(hx, card_r.min.y + 8.0), Vec2::new((ng.size().x + 10.0).max(26.0), 18.0));
-        painter.rect_filled(nr, CornerRadius::same(5), palette.accent);
-        painter.galley(Pos2::new(nr.center().x - ng.size().x * 0.5, nr.center().y - ng.size().y * 0.5), ng, palette.on_accent);
-        hx = nr.max.x + 7.0;
-    } else {
-        let ng = painter.layout_no_wrap(num_txt, egui::FontId::monospace(11.0), palette.text_sec);
-        let w = ng.size().x;
-        painter.galley(Pos2::new(hx, card_r.min.y + 10.0), ng, palette.text_sec);
-        hx += w + 7.0;
-    }
-    painter.text(Pos2::new(hx, card_r.min.y + 17.0), egui::Align2::LEFT_CENTER, rev.short_hash(), egui::FontId::monospace(10.5), palette.text_muted);
+    let num_col = if is_selected { palette.accent_text } else { palette.text_muted };
+    let ng = painter.layout_no_wrap(num_txt, egui::FontId::monospace(10.5), num_col);
+    let chip_x = content_x + ng.size().x + 8.0;
+    painter.galley(Pos2::new(content_x, rect.min.y + 11.0), ng, num_col);
 
-    let time_str = rev.timestamp_ms.map(format_timestamp_ms).unwrap_or_default();
-    painter.text(
-        Pos2::new(card_r.max.x - 9.0, card_r.min.y + 17.0),
-        egui::Align2::RIGHT_CENTER,
-        time_str,
-        egui::FontId::monospace(10.0),
-        palette.text_muted,
+    let tag_lbl = branch_tag.unwrap_or_else(|| rev.short_hash());
+    let tg = painter.layout_no_wrap(tag_lbl.to_owned(), egui::FontId::monospace(9.5), palette.text_sec);
+    let tag_w = (tg.size().x + 12.0).clamp(38.0, 96.0);
+    let tag_r = Rect::from_min_size(Pos2::new(chip_x, rect.min.y + 9.0), Vec2::new(tag_w, 18.0));
+    paint_hairline_chip(
+        &painter,
+        tag_r,
+        tag_lbl,
+        ChipStyle { fg: palette.text_sec, bg: palette.suite.chip, border: palette.border, dot: None, mono: true, font_size: 9.5 },
     );
 
     // Row 2: Commit summary
-    let sum_clip = Rect::from_min_size(Pos2::new(card_r.min.x + 9.0, card_r.min.y + 30.0), Vec2::new((card_r.width() - 18.0).max(60.0), 18.0));
+    let sum_clip = Rect::from_min_size(Pos2::new(content_x, rect.min.y + 30.0), Vec2::new((content_right - content_x).max(60.0), 18.0));
     ui.painter_at(sum_clip).text(
         Pos2::new(sum_clip.min.x, sum_clip.center().y),
         egui::Align2::LEFT_CENTER,
         rev.summary_line(),
-        egui::FontId::proportional(11.8),
+        egui::FontId::proportional(11.5),
         palette.text,
     );
 
-    // Row 3: Purple Lore KV metadata chips
+    // Row 3: author · time
+    let time_str = rev.timestamp_ms.map(format_timestamp_ms).unwrap_or_default();
+    let meta_s = if rev.author.is_empty() { time_str } else { format!("{} · {time_str}", rev.author) };
+    painter.text(Pos2::new(content_x, rect.min.y + 54.0), egui::Align2::LEFT_CENTER, meta_s, egui::FontId::monospace(10.0), palette.text_muted);
+
+    // Optional Row 4: Neutral hairline Lore KV metadata chips
     if !rev.custom_metadata.is_empty() {
-        let mut cx = card_r.min.x + 9.0;
-        let cy = card_r.min.y + 53.0;
+        let mut cx = content_x;
+        let cy = rect.min.y + 66.0;
         for (k, v) in rev.custom_metadata.iter().take(2) {
             let chip_txt = format!("{k}: {v}");
-            let g = painter.layout_no_wrap(chip_txt, egui::FontId::monospace(10.0), palette.meta_fg);
+            let g = painter.layout_no_wrap(chip_txt.clone(), egui::FontId::monospace(9.5), palette.meta_fg);
             let cw = g.size().x + 12.0;
-            if cx + cw > card_r.max.x - 8.0 {
+            if cx + cw > content_right {
                 break;
             }
-            let cr = Rect::from_min_size(Pos2::new(cx, cy), Vec2::new(cw, 19.0));
-            painter.rect_filled(cr, CornerRadius::same(4), palette.meta_bg);
-            painter.rect_stroke(cr, CornerRadius::same(4), Stroke::new(1.0, palette.meta_border), egui::StrokeKind::Inside);
-            painter.galley(Pos2::new(cr.min.x + 6.0, cr.center().y - g.size().y * 0.5), g, palette.meta_fg);
+            let cr = Rect::from_min_size(Pos2::new(cx, cy), Vec2::new(cw, 17.0));
+            paint_hairline_chip(
+                &painter,
+                cr,
+                &chip_txt,
+                ChipStyle { fg: palette.meta_fg, bg: palette.meta_bg, border: palette.meta_border, dot: None, mono: true, font_size: 9.5 },
+            );
             cx += cw + 5.0;
         }
     }

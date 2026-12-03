@@ -336,7 +336,7 @@
 	{count} revisions	共 {count} 个版本
 	Copy Line	复制当前行
 	Copy Text	复制正文
-	Preview	文档预览
+	Preview	预览
 	Text Diff	文本差异
 	Empty document	空文档
 	Empty worksheet	空工作表
@@ -358,7 +358,7 @@
 	Showing first 250 of	仅展示前 250 行 / 共
 	Slide	幻灯片
 	Showing first	仅展示前
-	Visual Diff	双栏视觉对比
+	Visual Diff	视觉对比
 	Baseline (Old)	基线版本（旧）
 	Working (New)	当前版本（新）
 	Changes Only	仅看变更
@@ -378,3 +378,14 @@
 	Old Formula	旧公式
 	New Formula	新公式
 	Change	变更
+	All	全部
+	Docs	文档
+	Images	图片
+	Code	代码
+	Text	文本
+	Tree	树形
+	Flat	平铺
+	Changed Files	变更文件
+	Restore Version	恢复此版本
+	{count} items · {staged} staged	{count} 项 · 已暂存 {staged}
+	{commits} commits · {branches} branches	{commits} 条提交 · {branches} 个分支

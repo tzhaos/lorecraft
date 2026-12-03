@@ -3,6 +3,7 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
+use craft_shell_ui::{SettingsNavItem, settings_option_pill, show_settings_shell};
 use craft_theme::{ContrastChoice, ModeChoice};
 use egui::{Color32, CornerRadius, Frame, Margin, Pos2, Rect, RichText, Sense, Stroke, Ui, Vec2};
 use lorecraft_backend::SparseViewRule;
@@ -53,16 +54,6 @@ impl SettingsSection {
             Self::DiffPreview => tr("Diff & Preview"),
             Self::AiMcp => tr("AI & MCP"),
             Self::About => tr("About"),
-        }
-    }
-
-    fn subtitle(self) -> &'static str {
-        match self {
-            Self::Appearance => tr("Theme, language, and contrast."),
-            Self::LoreEngine => tr("CLI path, identity, and file watcher."),
-            Self::DiffPreview => tr("Diff layout, grouping, and shortcuts."),
-            Self::AiMcp => tr("MCP server and allowed directory roots."),
-            Self::About => tr("Local visual client for Lore"),
         }
     }
 }
@@ -745,26 +736,7 @@ fn settings_row(ui: &mut Ui, title: &str, desc: &str, divider_above: bool, palet
     ui.add_space(12.0);
 }
 
-fn settings_nav_item(ui: &mut Ui, sec: SettingsSection, active: bool, palette: &LorePalette) -> bool {
-    let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 34.0), Sense::click());
-    let p = ui.painter();
-    if active {
-        p.rect_filled(r, CornerRadius::same(7), palette.selected_bg);
-        p.rect_stroke(r, CornerRadius::same(7), Stroke::new(1.0, palette.selected_border), egui::StrokeKind::Inside);
-    } else if resp.hovered() {
-        p.rect_filled(r, CornerRadius::same(7), palette.hover_bg);
-    }
-    p.text(
-        Pos2::new(r.min.x + 12.0, r.center().y),
-        egui::Align2::LEFT_CENTER,
-        sec.label(),
-        egui::FontId::proportional(12.5),
-        if active { palette.accent_text } else { palette.text_sec },
-    );
-    resp.clicked()
-}
-
-/// Renders the clean 5-section Settings Workbench (`V3-P04`) with consolidated `AI & MCP`.
+/// Renders the suite-shared two-column Settings Shell (`V5-P01`) centered on the continuous floor.
 pub fn show_settings_workbench(
     ui: &mut Ui,
     state: &mut PanelsState,
@@ -775,378 +747,261 @@ pub fn show_settings_workbench(
     palette: &LorePalette,
 ) -> Option<PanelAction> {
     let mut action = None;
+    let sections =
+        [SettingsSection::Appearance, SettingsSection::LoreEngine, SettingsSection::DiffPreview, SettingsSection::AiMcp, SettingsSection::About];
+    let nav_items: Vec<SettingsNavItem<'_>> = sections.iter().map(|s| SettingsNavItem { label: s.label() }).collect();
+    let active_idx = sections.iter().position(|&s| s == state.settings_section).unwrap_or(0);
 
-    egui::Panel::left("settings_nav_rail")
-        .exact_size(240.0)
-        .frame(Frame::new().fill(palette.sidebar_bg).stroke(Stroke::new(1.0, palette.border)).inner_margin(Margin::symmetric(16, 20)))
-        .show(ui, |ui| {
-            ui.label(RichText::new(tr("Settings")).size(17.0).strong().color(palette.text));
-            ui.add_space(16.0);
+    let (picked, close_clicked) = show_settings_shell(ui, tr("Settings"), &nav_items, active_idx, &palette.suite, |ui| {
+        action = match state.settings_section {
+            SettingsSection::Appearance => show_settings_appearance(ui, active_mode, active_contrast, palette),
+            SettingsSection::LoreEngine => show_settings_engine(ui, config, engine, palette),
+            SettingsSection::DiffPreview => show_settings_diff_preview(ui, config, palette),
+            SettingsSection::AiMcp => show_settings_ai_mcp(ui, state, engine, palette),
+            SettingsSection::About => show_settings_about(ui, engine, palette),
+        };
+    });
 
-            for sec in [
-                SettingsSection::Appearance,
-                SettingsSection::LoreEngine,
-                SettingsSection::DiffPreview,
-                SettingsSection::AiMcp,
-                SettingsSection::About,
-            ] {
-                if settings_nav_item(ui, sec, state.settings_section == sec, palette) {
-                    state.settings_section = sec;
-                }
-                ui.add_space(3.0);
+    if let Some(idx) = picked {
+        state.settings_section = sections[idx];
+    }
+    if close_clicked {
+        action = Some(PanelAction::BackToWorkbench);
+    }
+    action
+}
+
+fn show_settings_appearance(ui: &mut Ui, active_mode: ModeChoice, active_contrast: ContrastChoice, palette: &LorePalette) -> Option<PanelAction> {
+    let mut action = None;
+
+    settings_row(ui, tr("Color Mode"), tr("Choose Light, Dark, or follow system appearance."), false, palette, |ui| {
+        ui.spacing_mut().item_spacing.x = 6.0;
+        for (m, lbl) in [(ModeChoice::Dark, tr("Dark")), (ModeChoice::Light, tr("Light")), (ModeChoice::System, tr("System"))] {
+            if settings_option_pill(ui, lbl, active_mode == m, 76.0, &palette.suite).clicked() {
+                action = Some(PanelAction::SetMode(m));
             }
+        }
+    });
 
-            ui.with_layout(egui::Layout::bottom_up(egui::Align::Center), |ui| {
-                let w = ui.available_width();
-                if secondary_button(ui, tr("← Back"), Some(w), 32.0, true, palette).clicked() {
-                    action = Some(PanelAction::BackToWorkbench);
-                }
-            });
+    settings_row(ui, tr("Language"), tr("Switch interface language immediately."), true, palette, |ui| {
+        let active_lang = crate::i18n::language_pref();
+        ui.spacing_mut().item_spacing.x = 6.0;
+        for (pref, lbl) in [(LanguagePref::Zh, "简体中文"), (LanguagePref::En, "English"), (LanguagePref::System, tr("System"))] {
+            if settings_option_pill(ui, lbl, active_lang == pref, 76.0, &palette.suite).clicked() {
+                action = Some(PanelAction::SetLanguage(pref));
+            }
+        }
+    });
+
+    settings_row(ui, tr("High Contrast"), tr("Increase border and text contrast for accessibility."), true, palette, |ui| {
+        let mut hc = active_contrast == ContrastChoice::High;
+        if pill_toggle_switch(ui, &mut hc, palette) {
+            action = Some(PanelAction::SetContrast(if hc { ContrastChoice::High } else { ContrastChoice::Standard }));
+        }
+    });
+
+    settings_row(ui, tr("ArtCraft Suite Theme"), tr("Synced with TextCraft and FigCraft via craft-theme-store."), true, palette, |ui| {
+        let suite_lbl = if palette.is_dark { "Neutral Graphite Dark" } else { "Studio Light" };
+        ui.label(RichText::new(suite_lbl).size(11.5).monospace().color(palette.text_sec));
+    });
+
+    action
+}
+
+fn show_settings_engine(ui: &mut Ui, config: &mut LoreCraftConfig, engine: &LoreEngine, palette: &LorePalette) -> Option<PanelAction> {
+    let mut action = None;
+    let lore_desc = match (&engine.env_status.lore_path, &engine.env_status.lore_version) {
+        (Some(p), Some(v)) => format!("{} ({})", p.display(), v.split('+').next().unwrap_or(v).trim()),
+        _ => tr("Not detected in PATH — set executable path below.").to_owned(),
+    };
+    settings_row(ui, tr("Lore CLI"), &lore_desc, false, palette, |ui| {
+        if secondary_button(ui, tr("Re-probe CLI"), Some(96.0), 28.0, true, palette).clicked() {
+            action = Some(PanelAction::ReprobeEnvironment);
+        }
+    });
+    settings_row(ui, tr("Working Tree Watcher"), tr("Automatically notify Lore when files change on disk."), true, palette, |ui| {
+        if pill_toggle_switch(ui, &mut config.auto_watch_dirty, palette) {
+            action = Some(PanelAction::SaveSettings);
+        }
+    });
+
+    let (dr, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 1.0), Sense::hover());
+    ui.painter().rect_filled(dr, 0.0, palette.divider);
+    ui.add_space(12.0);
+
+    ui.label(RichText::new(tr("Default Author Identity")).size(12.0).strong().color(palette.text));
+    ui.label(RichText::new(tr("Used as the default identity for new commits.")).size(11.0).color(palette.text_muted));
+    ui.add_space(4.0);
+    Frame::new()
+        .fill(palette.input_bg)
+        .stroke(Stroke::new(1.0, palette.border))
+        .corner_radius(CornerRadius::same(6))
+        .inner_margin(Margin::symmetric(10, 6))
+        .show(ui, |ui| {
+            ui.add(
+                egui::TextEdit::singleline(&mut config.default_identity)
+                    .frame(Frame::NONE)
+                    .font(egui::TextStyle::Monospace)
+                    .desired_width(f32::INFINITY),
+            );
         });
 
-    egui::CentralPanel::default().frame(Frame::new().fill(palette.canvas_bg)).show(ui, |ui| {
-        egui::ScrollArea::vertical().id_salt("p04_settings_body").auto_shrink([false, false]).show(ui, |ui| {
-            Frame::new().inner_margin(Margin::symmetric(48, 32)).show(ui, |ui| {
-                ui.set_max_width(780.0);
-                ui.label(RichText::new(state.settings_section.label()).size(21.0).strong().color(palette.text));
-                ui.add_space(4.0);
-                ui.label(RichText::new(state.settings_section.subtitle()).size(12.5).color(palette.text_sec));
-                ui.add_space(20.0);
+    ui.add_space(12.0);
+    ui.label(RichText::new(tr("Lore Executable Path")).size(12.0).strong().color(palette.text));
+    ui.label(RichText::new(tr("Leave blank to auto-detect `lore` from PATH.")).size(11.0).color(palette.text_muted));
+    ui.add_space(4.0);
+    Frame::new()
+        .fill(palette.input_bg)
+        .stroke(Stroke::new(1.0, palette.border))
+        .corner_radius(CornerRadius::same(6))
+        .inner_margin(Margin::symmetric(10, 6))
+        .show(ui, |ui| {
+            ui.add(
+                egui::TextEdit::singleline(&mut config.lore_binary_path)
+                    .frame(Frame::NONE)
+                    .font(egui::TextStyle::Monospace)
+                    .desired_width(f32::INFINITY),
+            );
+        });
 
-                match state.settings_section {
-                    SettingsSection::Appearance => {
-                        sheet_card(ui, tr("Theme & Language"), None, palette, |ui| {
-                            settings_row(ui, tr("Color Mode"), tr("Choose Light, Dark, or follow system appearance."), false, palette, |ui| {
-                                let (seg_r, _) = ui.allocate_exact_size(Vec2::new(222.0, 30.0), Sense::hover());
-                                let p = ui.painter();
-                                p.rect_filled(seg_r, CornerRadius::same(7), palette.sidebar_bg);
-                                p.rect_stroke(seg_r, CornerRadius::same(7), Stroke::new(1.0, palette.border), egui::StrokeKind::Inside);
-                                let modes = [(ModeChoice::System, tr("System")), (ModeChoice::Light, tr("Light")), (ModeChoice::Dark, tr("Dark"))];
-                                let sw = (seg_r.width() - 6.0) / 3.0;
-                                for (i, (m, lbl)) in modes.iter().enumerate() {
-                                    let r = Rect::from_min_size(Pos2::new(seg_r.min.x + 3.0 + i as f32 * sw, seg_r.min.y + 3.0), Vec2::new(sw, 24.0));
-                                    let resp = ui.interact(r, ui.scope_id().with(("set_mode", i)), Sense::click());
-                                    let sel = active_mode == *m;
-                                    if sel {
-                                        p.rect_filled(r, CornerRadius::same(5), palette.card_bg);
-                                        p.rect_stroke(r, CornerRadius::same(5), Stroke::new(1.0, palette.border), egui::StrokeKind::Inside);
-                                    }
-                                    p.text(
-                                        r.center(),
-                                        egui::Align2::CENTER_CENTER,
-                                        *lbl,
-                                        egui::FontId::proportional(11.5),
-                                        if sel { palette.text } else { palette.text_sec },
-                                    );
-                                    if resp.clicked() {
-                                        action = Some(PanelAction::SetMode(*m));
-                                    }
-                                }
-                            });
+    ui.add_space(14.0);
+    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        if primary_button(ui, tr("Save Changes"), Some(108.0), 30.0, true, palette).clicked() {
+            action = Some(PanelAction::SaveSettings);
+        }
+    });
+    action
+}
 
-                            settings_row(ui, tr("Language"), tr("Switch interface language immediately."), true, palette, |ui| {
-                                let active_lang = crate::i18n::language_pref();
-                                let (seg_r, _) = ui.allocate_exact_size(Vec2::new(240.0, 30.0), Sense::hover());
-                                let p = ui.painter();
-                                p.rect_filled(seg_r, CornerRadius::same(7), palette.sidebar_bg);
-                                p.rect_stroke(seg_r, CornerRadius::same(7), Stroke::new(1.0, palette.border), egui::StrokeKind::Inside);
-                                let langs = [(LanguagePref::System, tr("System")), (LanguagePref::En, "English"), (LanguagePref::Zh, "简体中文")];
-                                let sw = (seg_r.width() - 6.0) / 3.0;
-                                for (i, (pref, lbl)) in langs.iter().enumerate() {
-                                    let r = Rect::from_min_size(Pos2::new(seg_r.min.x + 3.0 + i as f32 * sw, seg_r.min.y + 3.0), Vec2::new(sw, 24.0));
-                                    let resp = ui.interact(r, ui.scope_id().with(("set_lang", i)), Sense::click());
-                                    let sel = active_lang == *pref;
-                                    if sel {
-                                        p.rect_filled(r, CornerRadius::same(5), palette.card_bg);
-                                        p.rect_stroke(r, CornerRadius::same(5), Stroke::new(1.0, palette.border), egui::StrokeKind::Inside);
-                                    }
-                                    p.text(
-                                        r.center(),
-                                        egui::Align2::CENTER_CENTER,
-                                        *lbl,
-                                        egui::FontId::proportional(11.5),
-                                        if sel { palette.text } else { palette.text_sec },
-                                    );
-                                    if resp.clicked() {
-                                        action = Some(PanelAction::SetLanguage(*pref));
-                                    }
-                                }
-                            });
+fn show_settings_diff_preview(ui: &mut Ui, config: &mut LoreCraftConfig, palette: &LorePalette) -> Option<PanelAction> {
+    let mut action = None;
+    settings_row(
+        ui,
+        tr("Side-by-Side Text Diff by Default"),
+        tr("Show baseline and working tree side-by-side instead of unified."),
+        false,
+        palette,
+        |ui| {
+            if pill_toggle_switch(ui, &mut config.split_text_diff, palette) {
+                action = Some(PanelAction::SaveSettings);
+            }
+        },
+    );
+    settings_row(
+        ui,
+        tr("Group Changed Files by Directory"),
+        tr("Collapse bulk datasets into directory groups with thumbnail walls."),
+        true,
+        palette,
+        |ui| {
+            if pill_toggle_switch(ui, &mut config.group_by_folder, palette) {
+                action = Some(PanelAction::SaveSettings);
+            }
+        },
+    );
 
-                            settings_row(ui, tr("High Contrast"), tr("Increase border and text contrast for accessibility."), true, palette, |ui| {
-                                let mut hc = active_contrast == ContrastChoice::High;
-                                if pill_toggle_switch(ui, &mut hc, palette) {
-                                    action = Some(PanelAction::SetContrast(if hc { ContrastChoice::High } else { ContrastChoice::Standard }));
-                                }
-                            });
+    let (dr, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 1.0), Sense::hover());
+    ui.painter().rect_filled(dr, 0.0, palette.divider);
+    ui.add_space(14.0);
+    ui.label(RichText::new(tr("Keyboard Shortcuts")).size(12.5).strong().color(palette.text));
+    ui.add_space(8.0);
+    egui::Grid::new("shortcuts_grid").num_columns(2).spacing(Vec2::new(32.0, 8.0)).show(ui, |ui| {
+        for (keys, desc) in [
+            ("Ctrl + K", tr("Command Palette")),
+            ("Ctrl + B", tr("Switch / Create Branch")),
+            ("Ctrl + N", tr("New Repository")),
+            ("Ctrl + O", tr("Open Folder")),
+            ("Ctrl + R", tr("Rescan Working Tree")),
+            ("Ctrl + Shift + T", tr("Toggle Light / Dark Theme")),
+            ("Ctrl + ,", tr("Settings")),
+        ] {
+            ui.label(RichText::new(keys).size(11.5).monospace().strong().color(palette.accent_text));
+            ui.label(RichText::new(desc).size(11.5).color(palette.text_sec));
+            ui.end_row();
+        }
+    });
+    action
+}
 
-                            settings_row(
-                                ui,
-                                tr("ArtCraft Suite Theme"),
-                                tr("Synced with TextCraft and FigCraft via craft-theme-store."),
-                                true,
-                                palette,
-                                |ui| {
-                                    let suite_lbl = if palette.is_dark { "ArtCraft Graphite Dark" } else { "ArtCraft Studio Light" };
-                                    ui.label(RichText::new(suite_lbl).size(12.0).monospace().color(palette.text_sec));
-                                },
-                            );
-                        });
-                    }
-                    SettingsSection::LoreEngine => {
-                        sheet_card(ui, tr("Lore CLI & Identity"), None, palette, |ui| {
-                            let lore_desc = match (&engine.env_status.lore_path, &engine.env_status.lore_version) {
-                                (Some(p), Some(v)) => format!("{} ({})", p.display(), v.split('+').next().unwrap_or(v).trim()),
-                                _ => tr("Not detected in PATH — set executable path below.").to_owned(),
-                            };
-                            settings_row(ui, tr("Lore CLI"), &lore_desc, false, palette, |ui| {
-                                if secondary_button(ui, tr("Re-probe CLI"), Some(96.0), 28.0, true, palette).clicked() {
-                                    action = Some(PanelAction::ReprobeEnvironment);
-                                }
-                            });
+fn show_settings_ai_mcp(ui: &mut Ui, state: &mut PanelsState, engine: &LoreEngine, palette: &LorePalette) -> Option<PanelAction> {
+    let mut action = None;
+    let read_root = engine.repo_dir.as_ref().map(|p| p.display().to_string()).unwrap_or_else(|| "<open-a-repository>".to_owned());
 
-                            settings_row(
-                                ui,
-                                tr("Working Tree Watcher"),
-                                tr("Automatically notify Lore when files change on disk."),
-                                true,
-                                palette,
-                                |ui| {
-                                    if pill_toggle_switch(ui, &mut config.auto_watch_dirty, palette) {
-                                        action = Some(PanelAction::SaveSettings);
-                                    }
-                                },
-                            );
-
-                            let (dr, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 1.0), Sense::hover());
-                            ui.painter().rect_filled(dr, 0.0, palette.divider);
-                            ui.add_space(12.0);
-
-                            ui.label(RichText::new(tr("Default Author Identity")).size(12.0).strong().color(palette.text));
-                            ui.label(RichText::new(tr("Used as the default identity for new commits.")).size(11.0).color(palette.text_muted));
-                            ui.add_space(4.0);
-                            Frame::new()
-                                .fill(palette.input_bg)
-                                .stroke(Stroke::new(1.0, palette.border))
-                                .corner_radius(CornerRadius::same(7))
-                                .inner_margin(Margin::symmetric(10, 6))
-                                .show(ui, |ui| {
-                                    ui.add(
-                                        egui::TextEdit::singleline(&mut config.default_identity)
-                                            .frame(Frame::NONE)
-                                            .font(egui::TextStyle::Monospace)
-                                            .desired_width(f32::INFINITY),
-                                    );
-                                });
-
-                            ui.add_space(12.0);
-                            ui.label(RichText::new(tr("Lore Executable Path")).size(12.0).strong().color(palette.text));
-                            ui.label(RichText::new(tr("Leave blank to auto-detect `lore` from PATH.")).size(11.0).color(palette.text_muted));
-                            ui.add_space(4.0);
-                            Frame::new()
-                                .fill(palette.input_bg)
-                                .stroke(Stroke::new(1.0, palette.border))
-                                .corner_radius(CornerRadius::same(7))
-                                .inner_margin(Margin::symmetric(10, 6))
-                                .show(ui, |ui| {
-                                    ui.add(
-                                        egui::TextEdit::singleline(&mut config.lore_binary_path)
-                                            .frame(Frame::NONE)
-                                            .font(egui::TextStyle::Monospace)
-                                            .desired_width(f32::INFINITY),
-                                    );
-                                });
-
-                            ui.add_space(14.0);
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                if primary_button(ui, tr("Save Changes"), Some(116.0), 32.0, true, palette).clicked() {
-                                    action = Some(PanelAction::SaveSettings);
-                                }
-                            });
-                        });
-                    }
-                    SettingsSection::DiffPreview => {
-                        sheet_card(ui, tr("Diff & Preview Defaults"), None, palette, |ui| {
-                            settings_row(
-                                ui,
-                                tr("Side-by-Side Text Diff by Default"),
-                                tr("Show baseline and working tree side-by-side instead of unified."),
-                                false,
-                                palette,
-                                |ui| {
-                                    if pill_toggle_switch(ui, &mut config.split_text_diff, palette) {
-                                        action = Some(PanelAction::SaveSettings);
-                                    }
-                                },
-                            );
-                            settings_row(
-                                ui,
-                                tr("Group Changed Files by Directory"),
-                                tr("Collapse bulk datasets into directory groups with thumbnail walls."),
-                                true,
-                                palette,
-                                |ui| {
-                                    if pill_toggle_switch(ui, &mut config.group_by_folder, palette) {
-                                        action = Some(PanelAction::SaveSettings);
-                                    }
-                                },
-                            );
-                        });
-
-                        ui.add_space(16.0);
-                        sheet_card(ui, tr("Keyboard Shortcuts"), None, palette, |ui| {
-                            egui::Grid::new("shortcuts_grid").num_columns(2).spacing(Vec2::new(32.0, 8.0)).show(ui, |ui| {
-                                for (keys, desc) in [
-                                    ("Ctrl + K", tr("Command Palette")),
-                                    ("Ctrl + B", tr("Switch / Create Branch")),
-                                    ("Ctrl + N", tr("New Repository")),
-                                    ("Ctrl + O", tr("Open Folder")),
-                                    ("Ctrl + R", tr("Rescan Working Tree")),
-                                    ("Ctrl + Shift + T", tr("Toggle Light / Dark Theme")),
-                                    ("Ctrl + ,", tr("Settings")),
-                                ] {
-                                    ui.label(RichText::new(keys).size(12.0).monospace().strong().color(palette.accent_text));
-                                    ui.label(RichText::new(desc).size(12.0).color(palette.text));
-                                    ui.end_row();
-                                }
-                            });
-                        });
-                    }
-                    SettingsSection::AiMcp => {
-                        let read_root = engine.repo_dir.as_ref().map(|p| p.display().to_string()).unwrap_or_else(|| "<open-a-repository>".to_owned());
-
-                        // Card 1: Allowed Roots (`V3-P04`)
-                        sheet_card(ui, tr("Allowed Roots"), None, palette, |ui| {
-                            centered_row(ui, 24.0, |ui| {
-                                ui.allocate_ui_with_layout(Vec2::new(88.0, 20.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                                    ui.set_min_width(88.0);
-                                    ui.label(RichText::new(tr("Read root")).size(12.0).color(palette.text_muted));
-                                });
-                                ui.label(RichText::new(&read_root).size(12.0).monospace().color(palette.text));
-                            });
-                            ui.add_space(8.0);
-                            centered_row(ui, 30.0, |ui| {
-                                ui.allocate_ui_with_layout(Vec2::new(88.0, 20.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                                    ui.set_min_width(88.0);
-                                    ui.label(RichText::new(tr("Write root")).size(12.0).color(palette.text_muted));
-                                });
-                                Frame::new()
-                                    .fill(palette.input_bg)
-                                    .stroke(Stroke::new(1.0, palette.border))
-                                    .corner_radius(CornerRadius::same(7))
-                                    .inner_margin(Margin::symmetric(10, 5))
-                                    .show(ui, |ui| {
-                                        ui.add(
-                                            egui::TextEdit::singleline(&mut state.mcp_write_sandbox)
-                                                .frame(Frame::NONE)
-                                                .font(egui::TextStyle::Monospace)
-                                                .desired_width(f32::INFINITY),
-                                        );
-                                    });
-                            });
-                        });
-
-                        ui.add_space(16.0);
-
-                        // Card 2: Registered MCP Tools (`V3-P04`)
-                        Frame::new()
-                            .fill(palette.card_bg)
-                            .stroke(Stroke::new(1.0, palette.border))
-                            .corner_radius(CornerRadius::same(12))
-                            .inner_margin(Margin::symmetric(20, 8))
-                            .show(ui, |ui| {
-                                ui.set_width(ui.available_width());
-                                let tools = [
-                                    ("lore_status", "Working-tree changes & head", false),
-                                    ("lore_history", "Commit history & metadata", false),
-                                    ("lore_revision_info", "Per-revision file deltas", false),
-                                    ("lore_branches", "Local branches & active head", false),
-                                    ("lore_storage_stats", "Local store size & stats", false),
-                                    ("lore_verify", "BLAKE3 store verification", false),
-                                    ("lore_create_repo", "Create repo in write root", true),
-                                    ("lore_commit", "Commit staged files in write root", true),
-                                ];
-                                for (i, (name, desc, is_write)) in tools.into_iter().enumerate() {
-                                    if i > 0 {
-                                        let (dr, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 1.0), Sense::hover());
-                                        ui.painter().rect_filled(dr, 0.0, palette.divider);
-                                    }
-                                    Frame::new().inner_margin(Margin::symmetric(0, 8)).show(ui, |ui| {
-                                        centered_row(ui, 24.0, |ui| {
-                                            ui.allocate_ui_with_layout(
-                                                Vec2::new(176.0, 20.0),
-                                                egui::Layout::left_to_right(egui::Align::Center),
-                                                |ui| {
-                                                    ui.set_min_width(176.0);
-                                                    ui.label(RichText::new(name).size(12.0).strong().monospace().color(palette.accent_text));
-                                                },
-                                            );
-                                            ui.label(RichText::new(tr(desc)).size(12.0).color(palette.text_sec));
-                                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                                if is_write {
-                                                    badge_pill(ui, tr("Write"), palette.mod_fg, palette.mod_bg, None);
-                                                } else {
-                                                    badge_pill(ui, tr("Read"), palette.add_fg, palette.add_bg, None);
-                                                }
-                                            });
-                                        });
-                                    });
-                                }
-                            });
-
-                        ui.add_space(16.0);
-
-                        // Card 3: Launch Command (`V3-P04`)
-                        let launch_cmd = format!(
-                            "lorecraft-cli mcp --automation-read-root \"{read_root}\" --automation-write-root \"{}\"",
-                            state.mcp_write_sandbox.trim()
-                        );
-                        sheet_card(ui, tr("Launch Command"), None, palette, |ui| {
-                            centered_row(ui, 34.0, |ui| {
-                                let cmd_w = (ui.available_width() - 96.0).max(240.0);
-                                Frame::new()
-                                    .fill(palette.input_bg)
-                                    .stroke(Stroke::new(1.0, palette.border))
-                                    .corner_radius(CornerRadius::same(7))
-                                    .inner_margin(Margin::symmetric(12, 7))
-                                    .show(ui, |ui| {
-                                        ui.set_width(cmd_w);
-                                        ui.add(egui::Label::new(RichText::new(&launch_cmd).size(11.5).monospace().color(palette.text)).truncate());
-                                    });
-
-                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                    if primary_button(ui, tr("Copy"), Some(78.0), 34.0, true, palette).clicked() {
-                                        action = Some(PanelAction::CopyToClipboard(launch_cmd.clone()));
-                                    }
-                                });
-                            });
-                        });
-                    }
-                    SettingsSection::About => {
-                        let cli_ver = engine
-                            .env_status
-                            .lore_version
-                            .as_deref()
-                            .map(|v| v.split('+').next().unwrap_or(v).trim().to_owned())
-                            .unwrap_or_else(|| tr("Not detected").to_owned());
-                        sheet_card(ui, tr("About LoreCraft"), None, palette, |ui| {
-                            kv_row(ui, tr("Version"), env!("CARGO_PKG_VERSION"), palette.text, true, palette);
-                            ui.add_space(8.0);
-                            kv_row(ui, tr("Lore CLI"), &cli_ver, palette.text, true, palette);
-                            ui.add_space(8.0);
-                            kv_row(ui, tr("License"), "MIT / Apache-2.0", palette.text, false, palette);
-                            ui.add_space(12.0);
-                            ui.label(
-                                RichText::new(tr("Open-source pure-Rust desktop visual client for Epic Lore VCS (MIT / Apache-2.0)."))
-                                    .size(12.5)
-                                    .color(palette.text_sec),
-                            );
-                        });
-                    }
-                }
+    ui.label(RichText::new(tr("Allowed Roots")).size(12.5).strong().color(palette.text));
+    ui.add_space(8.0);
+    centered_row(ui, 24.0, |ui| {
+        ui.allocate_ui_with_layout(Vec2::new(88.0, 20.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+            ui.set_min_width(88.0);
+            ui.label(RichText::new(tr("Read root")).size(11.5).color(palette.text_muted));
+        });
+        ui.label(RichText::new(&read_root).size(11.5).monospace().color(palette.text));
+    });
+    ui.add_space(8.0);
+    centered_row(ui, 28.0, |ui| {
+        ui.allocate_ui_with_layout(Vec2::new(88.0, 20.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+            ui.set_min_width(88.0);
+            ui.label(RichText::new(tr("Write root")).size(11.5).color(palette.text_muted));
+        });
+        Frame::new()
+            .fill(palette.input_bg)
+            .stroke(Stroke::new(1.0, palette.border))
+            .corner_radius(CornerRadius::same(6))
+            .inner_margin(Margin::symmetric(10, 4))
+            .show(ui, |ui| {
+                ui.add(
+                    egui::TextEdit::singleline(&mut state.mcp_write_sandbox)
+                        .frame(Frame::NONE)
+                        .font(egui::TextStyle::Monospace)
+                        .desired_width(f32::INFINITY),
+                );
             });
+    });
+
+    ui.add_space(16.0);
+    let (dr, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 1.0), Sense::hover());
+    ui.painter().rect_filled(dr, 0.0, palette.divider);
+    ui.add_space(12.0);
+
+    let launch_cmd =
+        format!("lorecraft-cli mcp --automation-read-root \"{read_root}\" --automation-write-root \"{}\"", state.mcp_write_sandbox.trim());
+    ui.label(RichText::new(tr("Launch Command")).size(12.5).strong().color(palette.text));
+    ui.add_space(8.0);
+    centered_row(ui, 30.0, |ui| {
+        let cmd_w = (ui.available_width() - 90.0).max(200.0);
+        Frame::new()
+            .fill(palette.input_bg)
+            .stroke(Stroke::new(1.0, palette.border))
+            .corner_radius(CornerRadius::same(6))
+            .inner_margin(Margin::symmetric(10, 6))
+            .show(ui, |ui| {
+                ui.set_width(cmd_w);
+                ui.add(egui::Label::new(RichText::new(&launch_cmd).size(11.0).monospace().color(palette.text)).truncate());
+            });
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if primary_button(ui, tr("Copy"), Some(74.0), 30.0, true, palette).clicked() {
+                action = Some(PanelAction::CopyToClipboard(launch_cmd.clone()));
+            }
         });
     });
 
     action
+}
+
+fn show_settings_about(ui: &mut Ui, engine: &LoreEngine, palette: &LorePalette) -> Option<PanelAction> {
+    let cli_ver = engine
+        .env_status
+        .lore_version
+        .as_deref()
+        .map(|v| v.split('+').next().unwrap_or(v).trim().to_owned())
+        .unwrap_or_else(|| tr("Not detected").to_owned());
+    kv_row(ui, tr("Version"), env!("CARGO_PKG_VERSION"), palette.text, true, palette);
+    ui.add_space(8.0);
+    kv_row(ui, tr("Lore CLI"), &cli_ver, palette.text, true, palette);
+    ui.add_space(8.0);
+    kv_row(ui, tr("License"), "MIT / Apache-2.0", palette.text, false, palette);
+    ui.add_space(12.0);
+    ui.label(
+        RichText::new(tr("Open-source pure-Rust desktop visual client for Epic Lore VCS (MIT / Apache-2.0).")).size(12.0).color(palette.text_sec),
+    );
+    None
 }

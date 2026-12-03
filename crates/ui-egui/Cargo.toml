@@ -21,6 +21,7 @@ craft-behavior = { workspace = true }
 craft-i18n = { workspace = true }
 craft-icons = { workspace = true }
 craft-preview-ui = { workspace = true }
+craft-shell-ui = { workspace = true }
 craft-syntax = { workspace = true }
 craft-theme = { workspace = true }
 craft-theme-store = { workspace = true }

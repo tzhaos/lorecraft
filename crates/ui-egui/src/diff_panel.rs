@@ -9,8 +9,11 @@
 use std::collections::{BTreeMap, HashMap};
 
 use craft_preview_ui::{PreviewTheme, highlight_line_job};
+use craft_shell_ui::{CRAFT_FOOTER_H, ChipStyle, IslandFooterSpec, paint_hairline, paint_hairline_chip, show_island_footer};
 use craft_syntax::LineHighlighter;
-use egui::{Color32, ColorImage, CornerRadius, Frame, Margin, Pos2, Rect, RichText, Sense, Stroke, TextureHandle, TextureOptions, Ui, Vec2};
+use egui::{
+    Color32, ColorImage, CornerRadius, CursorIcon, Frame, Margin, Pos2, Rect, RichText, Sense, Stroke, TextureHandle, TextureOptions, Ui, Vec2,
+};
 use lorecraft_backend::{ChangeAction, ConflictResolution, FileHistoryEntry, RevisionDetail};
 use lorecraft_engine::{ActiveSelection, LoreEngine};
 use lorecraft_preview::{
@@ -23,7 +26,7 @@ use crate::i18n::{tr, tr_fmt};
 use crate::icons::{Icon, paint_file_icon_for_path, paint_folder_icon_for_name, paint_icon};
 use crate::palette::LorePalette;
 use crate::sidebar::format_timestamp_ms;
-use crate::widgets::{centered_row, modal_header, modal_scrim, paint_badge_pill, secondary_button};
+use crate::widgets::{accent_subtle_button, centered_row, modal_header, modal_scrim, paint_badge_pill, secondary_button};
 
 /// Filter mode inside the Dataset Folder Thumbnail Wall (`D03`/`L03`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -95,6 +98,169 @@ pub enum DiffPanelAction {
     AbortMerge,
     CopyToClipboard(String),
     ForceTextPreview(String),
+}
+
+/// Renders Island 2 of the `V5-L04` 3-Island History & DAG workbench:
+/// `36px` header (`变更文件` + neutral count chip) + scrollable file list + embedded `26px` footer (`Rev #2 · e1bb3fa7`).
+pub fn show_history_delta_island(
+    ui: &mut Ui,
+    detail: &RevisionDetail,
+    revision: &str,
+    selected_file: Option<&str>,
+    palette: &LorePalette,
+) -> Option<DiffPanelAction> {
+    let mut action = None;
+    ui.spacing_mut().item_spacing.y = 0.0;
+    let width = ui.available_width().max(180.0);
+
+    // 36px transparent island header (`变更文件` + count chip) so top 8px island corners remain sharp
+    Frame::new().inner_margin(Margin::symmetric(14, 0)).show(ui, |ui| {
+        ui.set_min_height(35.0);
+        ui.set_max_height(35.0);
+        ui.horizontal_centered(|ui| {
+            ui.spacing_mut().item_spacing.x = 8.0;
+            ui.label(RichText::new(tr("Changed Files")).size(12.0).strong().color(palette.text));
+            let cnt = detail.deltas.len().to_string();
+            let (cr, _) = ui.allocate_exact_size(Vec2::new((cnt.len() as f32 * 7.0 + 14.0).max(24.0), 20.0), Sense::hover());
+            paint_hairline_chip(
+                ui.painter(),
+                cr,
+                &cnt,
+                ChipStyle { fg: palette.text_sec, bg: palette.suite.chip, border: palette.border, dot: None, mono: true, font_size: 10.0 },
+            );
+        });
+    });
+    paint_hairline(ui, palette.divider);
+
+    let list_h = (ui.available_height() - CRAFT_FOOTER_H).max(80.0);
+    egui::ScrollArea::vertical().id_salt("rev_delta_island_list").min_scrolled_height(list_h).max_height(list_h).auto_shrink([false, false]).show(
+        ui,
+        |ui| {
+            ui.set_min_height(list_h);
+            ui.spacing_mut().item_spacing.y = 3.0;
+            ui.add_space(6.0);
+            for delta in &detail.deltas {
+                let active = selected_file == Some(delta.path.as_str());
+                let (row_r, mut resp) = ui.allocate_exact_size(Vec2::new(width, 42.0), Sense::click());
+                if resp.hovered() {
+                    resp = resp.on_hover_cursor(CursorIcon::PointingHand);
+                }
+                let card_r = row_r.shrink2(Vec2::new(6.0, 1.0));
+                let p = ui.painter();
+                if active {
+                    p.rect_filled(card_r, CornerRadius::same(6), palette.selected_bg);
+                } else if resp.hovered() {
+                    p.rect_filled(card_r, CornerRadius::same(6), palette.hover_bg);
+                }
+
+                let ic_r = Rect::from_min_size(Pos2::new(card_r.min.x + 10.0, card_r.center().y - 7.5), Vec2::splat(15.0));
+                paint_file_icon_for_path(p, ic_r, &delta.path);
+
+                let fname = delta.path.rsplit('/').next().unwrap_or(&delta.path);
+                let name_clip =
+                    Rect::from_min_size(Pos2::new(card_r.min.x + 32.0, card_r.min.y + 5.0), Vec2::new((card_r.width() - 62.0).max(60.0), 16.0));
+                ui.painter_at(name_clip).text(
+                    Pos2::new(name_clip.min.x, name_clip.center().y),
+                    egui::Align2::LEFT_CENTER,
+                    fname,
+                    egui::FontId::monospace(11.5),
+                    if active { palette.text } else { palette.text_sec },
+                );
+                p.text(
+                    Pos2::new(card_r.min.x + 32.0, card_r.min.y + 23.0),
+                    egui::Align2::LEFT_TOP,
+                    format_bytes(delta.size),
+                    egui::FontId::monospace(10.0),
+                    palette.text_muted,
+                );
+
+                let (fg, _) = palette.action_colors(delta.action);
+                p.text(
+                    Pos2::new(card_r.max.x - 12.0, card_r.center().y),
+                    egui::Align2::RIGHT_CENTER,
+                    delta.action.badge(),
+                    egui::FontId::monospace(10.5),
+                    fg,
+                );
+
+                if resp.clicked() {
+                    action = Some(DiffPanelAction::SelectHistoryFile { revision: revision.to_owned(), file_path: delta.path.clone() });
+                }
+            }
+        },
+    );
+
+    let rev_lbl = format!("Rev #{} · {}", detail.summary.revision_number, detail.summary.short_hash());
+    show_island_footer(ui, IslandFooterSpec { left: &rev_lbl, right: "", left_is_error: false, left_accent: None }, &palette.suite);
+    action
+}
+
+/// Renders Island 3 of the `V5-L04` 3-Island History & DAG workbench:
+/// `38px` snapshot header (`path` + `Rev #N` chip + `恢复此版本` CTA) + clean preview + embedded `26px` footer.
+pub fn show_history_snapshot_island(
+    ui: &mut Ui,
+    engine: &LoreEngine,
+    detail: &RevisionDetail,
+    revision: &str,
+    selected_file: Option<&str>,
+    state: &mut DiffPanelState,
+    palette: &LorePalette,
+) -> Option<DiffPanelAction> {
+    let mut action = None;
+    ui.spacing_mut().item_spacing.y = 0.0;
+
+    if let Some(fp) = selected_file {
+        Frame::new().inner_margin(Margin::symmetric(14, 5)).show(ui, |ui| {
+            let w = ui.available_width();
+            ui.allocate_ui_with_layout(Vec2::new(w, 27.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = 8.0;
+                let (ic_r, _) = ui.allocate_exact_size(Vec2::splat(15.0), Sense::hover());
+                paint_file_icon_for_path(ui.painter(), ic_r, fp);
+                ui.label(RichText::new(fp).size(12.0).strong().monospace().color(palette.text));
+
+                let rev_tag = format!("Rev #{}", detail.summary.revision_number);
+                let (rr, _) = ui.allocate_exact_size(Vec2::new((rev_tag.len() as f32 * 7.0 + 14.0).max(52.0), 20.0), Sense::hover());
+                paint_hairline_chip(
+                    ui.painter(),
+                    rr,
+                    &rev_tag,
+                    ChipStyle { fg: palette.text_sec, bg: palette.suite.chip, border: palette.border, dot: None, mono: true, font_size: 9.5 },
+                );
+
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if accent_subtle_button(ui, tr("Restore Version"), Some(82.0), 24.0, palette).clicked() {
+                        action = Some(DiffPanelAction::RestoreHistoryFile { revision: revision.to_owned(), file_path: fp.to_owned() });
+                    }
+                });
+            });
+        });
+        paint_hairline(ui, palette.divider);
+    }
+
+    if selected_file.is_none() && matches!(engine.preview, PreviewPayload::Empty) {
+        show_centered_empty_state(ui, tr("Select a file to inspect its snapshot."), palette);
+    } else if let PreviewPayload::Image { path: img_path, model } = &engine.preview
+        && model.old_image.is_none()
+    {
+        show_history_image_snapshot(ui, detail, img_path, model, state, palette);
+    } else if let PreviewPayload::Document { path: doc_path, model, .. } = &engine.preview {
+        // Render document snapshot directly without duplicating the header bar
+        let theme = preview_theme_from_palette(palette);
+        let labels = craft_preview_ui::PreviewLabels {
+            empty_document: tr("Empty document"),
+            empty_worksheet: tr("Empty worksheet"),
+            truncated_document: tr("Preview truncated for long document"),
+            truncated_rows_prefix: tr("Showing first 250 of"),
+            slide_prefix: tr("Slide"),
+            showing_pages_prefix: tr("Showing first"),
+            ..craft_preview_ui::PreviewLabels::default()
+        };
+        craft_preview_ui::show_document_content(ui, doc_path, &model.content, &mut state.doc_preview.view, &theme, &labels);
+    } else if let Some(a) = show_payload(ui, engine, &engine.preview, state, palette) {
+        action = Some(a);
+    }
+
+    action
 }
 
 /// Renders the main workspace panel (History Revision Split Inspector when viewing a revision, else active preview payload).
@@ -681,7 +847,7 @@ fn show_text_diff_toolbar(
     let mut action = None;
     let hunk_count = model.hunk_starts.len();
 
-    Frame::new().fill(palette.chrome_bg).inner_margin(Margin::symmetric(14, 7)).show(ui, |ui| {
+    Frame::new().inner_margin(Margin::symmetric(14, 7)).show(ui, |ui| {
         let w = ui.available_width();
         ui.allocate_ui_with_layout(Vec2::new(w, 28.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
@@ -1067,7 +1233,7 @@ fn show_image_diff_toolbar(
     let info_id = image_info_open_id();
     let info_open = ui.ctx().data(|d| d.get_temp::<bool>(info_id).unwrap_or(false));
 
-    Frame::new().fill(palette.chrome_bg).inner_margin(Margin::symmetric(14, 7)).show(ui, |ui| {
+    Frame::new().inner_margin(Margin::symmetric(14, 7)).show(ui, |ui| {
         let w = ui.available_width();
         ui.allocate_ui_with_layout(Vec2::new(w, 28.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
@@ -1730,7 +1896,7 @@ fn show_csv_diff(ui: &mut Ui, path: &str, model: &CsvDiffModel, state: &mut Diff
     let changed_rows_count = model.rows.iter().filter(|r| r.cells.iter().any(|c| c.kind != CellDiffKind::Unchanged)).count();
 
     // Compact CSV Toolbar (`h = 42px`, aligned with top band)
-    Frame::new().fill(palette.chrome_bg).inner_margin(Margin::symmetric(14, 7)).show(ui, |ui| {
+    Frame::new().inner_margin(Margin::symmetric(14, 7)).show(ui, |ui| {
         let w = ui.available_width();
         ui.allocate_ui_with_layout(Vec2::new(w, 28.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
@@ -2064,7 +2230,7 @@ fn show_folder_header(ui: &mut Ui, group: &FolderGroup, palette: &LorePalette) -
     let count_str = group.total_files.to_string();
     let size_str = format_bytes(group.total_bytes);
 
-    Frame::new().fill(palette.chrome_bg).inner_margin(Margin::symmetric(18, 7)).show(ui, |ui| {
+    Frame::new().inner_margin(Margin::symmetric(18, 7)).show(ui, |ui| {
         let w = ui.available_width();
         ui.allocate_ui_with_layout(Vec2::new(w, 28.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 8.0;

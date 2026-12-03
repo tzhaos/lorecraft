@@ -839,6 +839,27 @@ fn main() -> ExitCode {
     }
     driver.app_mut().set_branch_dropdown_for_automation(false);
 
-    eprintln!("Captured LoreCraft v3 QA screenshots in {}", out_dir.display());
+    // 24: Simplified Chinese Light 3-Island History & DAG Workbench (V5-L04)
+    driver.app_mut().set_sidebar_tab_for_automation(SidebarTab::History);
+    driver.run_engine(EngineCommand::RefreshHistory { limit: Some(100) });
+    if let Some(first_rev) = driver.app_mut().engine.history.first().map(|r| r.revision.clone()) {
+        driver.run_engine(EngineCommand::InspectRevision(first_rev));
+    }
+    if let Err(e) = driver.capture_png(&out_dir.join("24_zh_light_history_3island.png")) {
+        eprintln!("capture 24 failed: {e}");
+        return ExitCode::FAILURE;
+    }
+
+    // 25: Simplified Chinese Light Compact Command Palette (V5-P01)
+    driver.app_mut().set_sidebar_tab_for_automation(SidebarTab::Changes);
+    driver.run_engine(EngineCommand::SelectWorkingFile("docs/03_Cover_Letter.docx".to_owned()));
+    driver.app_mut().set_overlays_for_automation(false, true);
+    if let Err(e) = driver.capture_png(&out_dir.join("25_zh_light_cmd_palette.png")) {
+        eprintln!("capture 25 failed: {e}");
+        return ExitCode::FAILURE;
+    }
+    driver.app_mut().set_overlays_for_automation(false, false);
+
+    eprintln!("Captured LoreCraft v5 QA screenshots in {}", out_dir.display());
     ExitCode::SUCCESS
 }

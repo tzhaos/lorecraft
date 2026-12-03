@@ -26,6 +26,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use craft_behavior::placement::Defaults;
+use craft_shell_ui::{CRAFT_FOOTER_H, CRAFT_GAP, IslandFooterSpec, SplitGutterSpec, show_craft_island, show_island_footer, show_split_gutter};
 use craft_theme::{Mode, ModeChoice};
 use craft_ui::contract::{BodyCx, Gap, MoveBandCursor, Pad, ShowContainer as _, ThemeScope};
 use craft_ui::layout_components::Stack;
@@ -34,13 +35,15 @@ use craft_ui::runtime::frame::{FrameInput, FrameOutput};
 use craft_ui::shell::app::{AppSpec, ShellApp};
 use craft_ui::shell::embed::CloseDecision;
 use craft_ui::shell::{AppShell, TitleBar};
-use egui::{CornerRadius, Frame, Margin, Pos2, Rect, RichText, Sense, Stroke, TextureHandle, Ui, Vec2};
+use egui::{CornerRadius, Frame, Margin, Pos2, Rect, Sense, Stroke, TextureHandle, Ui, Vec2};
 use lorecraft_backend::CliJsonBackend;
-use lorecraft_engine::{EngineCommand, LoreEngine, RepoWatcher, WorkspaceSurface};
+use lorecraft_engine::{ActiveSelection, EngineCommand, LoreEngine, RepoWatcher, SidebarTab, WorkspaceSurface};
 use lorecraft_preview::{PreviewPayload, format_bytes};
 use web_time::Instant;
 
-use crate::diff_panel::{DiffPanelAction, DiffPanelState, show_diff_panel, show_file_history_modal};
+use crate::diff_panel::{
+    DiffPanelAction, DiffPanelState, show_diff_panel, show_file_history_modal, show_history_delta_island, show_history_snapshot_island,
+};
 use crate::i18n::{LanguagePref, tr, tr_fmt};
 use crate::icons::{Icon, paint_icon};
 use crate::overlays::{
@@ -181,6 +184,7 @@ pub struct LoreCraftApp {
     notifications: NotificationCenter,
     sidebar: SidebarState,
     sidebar_width: f32,
+    history_files_width: f32,
     diff_panel: DiffPanelState,
     panels: PanelsState,
     wizard: CreateWizardState,
@@ -233,7 +237,8 @@ impl LoreCraftApp {
             runner: AsyncTaskRunner::default(),
             notifications: NotificationCenter::default(),
             sidebar,
-            sidebar_width: 304.0,
+            sidebar_width: 282.0,
+            history_files_width: 246.0,
             diff_panel,
             panels: PanelsState::default(),
             wizard,
@@ -892,17 +897,18 @@ enum TitleBarAction {
     OpenBranches,
     OpenCommandPalette,
     ToggleRepoSheet,
+    ToggleTheme,
     ToggleSettings,
     JumpToFirstConflict,
 }
 
 fn show_title_bar(ui: &mut Ui, _: &mut BodyCx<'_>, app: &mut LoreCraftApp) {
     let ctx = ui.ctx().clone();
-    // Always render the window titlebar in our Dark mode graphite chrome (`#1A1A1E`) even in Light mode
-    // and scope `craft-ui` to `Mode::Dark` so native Windows 11 `— □ ×` captions stay bright & crisp.
-    let palette = LorePalette::chrome_dark(ui);
+    // Seamless 36px floor-colored titlebar (`V5-L01` / `V5-D01`):
+    // blends directly into `palette.suite.floor` (`#ECEFF4` Light / `#111216` Dark) with native Light/Dark captions.
+    let palette = LorePalette::resolve_from_ui(ui);
     let title_slot_rect = ui.available_rect_before_wrap();
-    let bar_h = title_slot_rect.height().max(32.0);
+    let bar_h = title_slot_rect.height().max(34.0);
     let screen = ctx.content_rect();
     let full_bar = Rect::from_min_max(Pos2::new(screen.min.x, title_slot_rect.min.y - 2.0), Pos2::new(screen.max.x, title_slot_rect.max.y + 2.0));
     let title_inner =
@@ -912,9 +918,10 @@ fn show_title_bar(ui: &mut Ui, _: &mut BodyCx<'_>, app: &mut LoreCraftApp) {
     let mut close_requested = false;
     let mut repo_anchor_x = app.repo_switcher.anchor_x;
     let mut branch_anchor_x = app.branch_modal.anchor_x;
+    let theme_mode = if palette.is_dark { Mode::Dark } else { Mode::Light };
 
     ui.scope_builder(egui::UiBuilder::new().max_rect(title_inner).id_salt("lorecraft_integrated_titlebar"), |ui| {
-        let _ = Stack::new().fill_width().pad(Pad::None).gap(Gap::None).theme(ThemeScope::new().mode(Mode::Dark)).show(ui, |ui, _| {
+        let _ = Stack::new().fill_width().pad(Pad::None).gap(Gap::None).theme(ThemeScope::new().mode(theme_mode)).show(ui, |ui, _| {
             #[cfg(feature = "snapshot")]
             let bar = if app.preview_integrated_frame {
                 let dec = craft_window::policy::decide_for(
@@ -933,11 +940,7 @@ fn show_title_bar(ui: &mut Ui, _: &mut BodyCx<'_>, app: &mut LoreCraftApp) {
                 |ui, _| {
                     if !ui.is_sizing_pass() {
                         let bg = ui.ctx().layer_painter(ui.layer_id());
-                        bg.rect_filled(full_bar, 0.0, palette.chrome_bg);
-                        bg.line_segment(
-                            [Pos2::new(full_bar.min.x, title_slot_rect.max.y - 0.5), Pos2::new(full_bar.max.x, title_slot_rect.max.y - 0.5)],
-                            Stroke::new(1.0, palette.border),
-                        );
+                        bg.rect_filled(full_bar, 0.0, palette.suite.floor);
                     }
                     lead_act = show_title_bar_leading(ui, app, bar_h, &mut repo_anchor_x, &mut branch_anchor_x, &palette);
                 },
@@ -988,6 +991,9 @@ fn show_title_bar(ui: &mut Ui, _: &mut BodyCx<'_>, app: &mut LoreCraftApp) {
                 } else {
                     app.open_repo_sheet_tab(app.panels.repo_tab);
                 }
+            }
+            TitleBarAction::ToggleTheme => {
+                app.handle_overlay_action(&ctx, OverlayAction::ToggleTheme);
             }
             TitleBarAction::ToggleSettings => {
                 app.repo_switcher.open = false;
@@ -1110,6 +1116,11 @@ fn show_title_bar_trailing(ui: &mut Ui, app: &LoreCraftApp, bar_h: f32, palette:
         }
     }
 
+    let theme_icon = if palette.is_dark { Icon::Sun } else { Icon::Moon };
+    if header_icon_btn(ui, theme_icon, false, bar_h, palette).on_hover_text(tr("Toggle Light / Dark Theme")).clicked() {
+        act = Some(TitleBarAction::ToggleTheme);
+    }
+
     let settings_active = app.surface == WorkspaceSurface::Settings;
     if header_icon_btn(ui, Icon::Gear, settings_active, bar_h, palette).on_hover_text(format!("{} (Ctrl+,)", tr("Settings"))).clicked() {
         act = Some(TitleBarAction::ToggleSettings);
@@ -1178,47 +1189,21 @@ fn footer_context_metadata(app: &LoreCraftApp) -> String {
     }
 }
 
-fn show_status_bar(ui: &mut Ui, app: &LoreCraftApp, palette: &LorePalette) {
-    egui::Panel::bottom("lorecraft_status_bar")
-        .exact_size(24.0)
-        .frame(Frame::new().fill(palette.chrome_bg).stroke(Stroke::new(1.0, palette.border)).inner_margin(Margin::symmetric(12, 0)))
-        .show(ui, |ui| {
-            ui.horizontal_centered(|ui| {
-                ui.spacing_mut().item_spacing.x = 8.0;
-
-                if app.engine.repo_dir.is_some() {
-                    let short_h: String = app.engine.head.revision.chars().take(8).collect();
-                    let rev_lbl = if short_h.is_empty() {
-                        format!("Rev #{}", app.engine.head.revision_number)
-                    } else {
-                        format!("Rev #{} · {short_h}", app.engine.head.revision_number)
-                    };
-                    ui.label(RichText::new(rev_lbl).size(10.5).monospace().color(palette.text_muted));
-
-                    if let Some((busy_lbl, _)) = app.runner.active_progress() {
-                        ui.label(RichText::new("·").size(10.5).color(palette.text_muted));
-                        ui.label(RichText::new(busy_lbl).size(10.5).color(palette.accent_text));
-                    } else if app.status_is_error {
-                        ui.label(RichText::new("·").size(10.5).color(palette.text_muted));
-                        ui.label(RichText::new(&app.status_message).size(10.5).color(palette.del_fg));
-                    }
-                }
-
-                let right_meta = footer_context_metadata(app);
-                if !right_meta.is_empty() {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.label(RichText::new(right_meta).size(10.5).monospace().color(palette.text_muted));
-                    });
-                }
-            });
-        });
+fn inspector_footer_left(app: &LoreCraftApp) -> String {
+    if app.engine.repo_dir.is_none() {
+        return String::new();
+    }
+    let short_h: String = app.engine.head.revision.chars().take(8).collect();
+    if short_h.is_empty() {
+        format!("Rev #{}", app.engine.head.revision_number)
+    } else {
+        format!("Rev #{} · {short_h}", app.engine.head.revision_number)
+    }
 }
 
 fn show_workbench_body(ui: &mut Ui, _: &mut BodyCx<'_>, app: &mut LoreCraftApp) {
     let ctx = ui.ctx().clone();
     let palette = LorePalette::resolve_from_ui(ui);
-
-    show_status_bar(ui, app, &palette);
 
     if app.surface == WorkspaceSurface::Settings {
         let act = show_settings_workbench(ui, &mut app.panels, &mut app.config, &app.engine, app.env.mode, app.env.contrast, &palette);
@@ -1230,7 +1215,7 @@ fn show_workbench_body(ui: &mut Ui, _: &mut BodyCx<'_>, app: &mut LoreCraftApp) 
 
     if app.engine.repo_dir.is_none() {
         let mut act = None;
-        egui::CentralPanel::default().frame(Frame::new().fill(palette.sidebar_bg)).show(ui, |ui| {
+        egui::CentralPanel::default().frame(Frame::new().fill(palette.suite.floor)).show(ui, |ui| {
             act = show_welcome_hub(ui, &app.engine.env_status, &app.config.recent_repos, app.hero_logo.as_ref(), &palette);
         });
         if let Some(a) = act {
@@ -1241,8 +1226,10 @@ fn show_workbench_body(ui: &mut Ui, _: &mut BodyCx<'_>, app: &mut LoreCraftApp) 
 
     if app.is_repo_sheet_open() {
         let mut act = None;
-        egui::CentralPanel::default().frame(Frame::new().fill(palette.canvas_bg)).show(ui, |ui| {
-            act = show_repository_sheet(ui, &app.engine, &mut app.panels, app.runner.is_busy(), &palette);
+        egui::CentralPanel::default().frame(Frame::new().fill(palette.suite.floor)).show(ui, |ui| {
+            show_craft_island(ui, &palette.suite, Margin { left: 6, right: 6, top: 0, bottom: 6 }, |ui| {
+                act = show_repository_sheet(ui, &app.engine, &mut app.panels, app.runner.is_busy(), &palette);
+            });
         });
         if let Some(a) = act {
             app.handle_panel_action(&ctx, a);
@@ -1250,54 +1237,139 @@ fn show_workbench_body(ui: &mut Ui, _: &mut BodyCx<'_>, app: &mut LoreCraftApp) 
         return;
     }
 
-    // Core 2-pane Workbench: Draggable Left Sidebar + Explicit Splitter Handle + Right Main Inspector
-    let max_sb = (ui.available_width() - 360.0).clamp(260.0, 520.0);
-    app.sidebar_width = app.sidebar_width.clamp(220.0, max_sb);
+    // Floating Island Workbench on continuous `palette.suite.floor` (`#ECEFF4` Light / `#111216` Dark) with tight 6px gaps!
     let body_left = ui.available_rect_before_wrap().min.x;
+    let max_sb = (ui.available_width() - 360.0).clamp(240.0, 480.0);
+    app.sidebar_width = app.sidebar_width.clamp(220.0, max_sb);
 
+    // Island 1: Left Sidebar Island (Changes Tree + Composer OR History DAG)
     let mut sidebar_action = None;
     egui::Panel::left("lorecraft_sidebar")
         .resizable(false)
         .show_separator_line(false)
-        .exact_size(app.sidebar_width)
-        .frame(Frame::new().fill(palette.sidebar_bg))
+        .exact_size(app.sidebar_width + CRAFT_GAP)
+        .frame(Frame::new().fill(palette.suite.floor).inner_margin(Margin::same(0)))
         .show(ui, |ui| {
-            sidebar_action = show_sidebar(ui, &app.engine, &mut app.sidebar, &app.config.default_identity, &palette);
+            show_craft_island(ui, &palette.suite, Margin { left: 6, right: 0, top: 0, bottom: 6 }, |ui| {
+                sidebar_action = show_sidebar(ui, &app.engine, &mut app.sidebar, &app.config.default_identity, &palette);
+            });
         });
     if let Some(a) = sidebar_action {
         app.handle_sidebar_action(&ctx, a);
     }
 
-    // Dedicated 5px interactive resize splitter (paints crisp 1px border, highlights Cobalt on hover/drag, double-click resets)
-    egui::Panel::left("lorecraft_sidebar_splitter").resizable(false).show_separator_line(false).exact_size(5.0).frame(Frame::NONE).show(ui, |ui| {
-        let avail = ui.available_size();
-        let (r, mut resp) = ui.allocate_exact_size(avail, Sense::click_and_drag());
-        let active = resp.hovered() || resp.dragged();
-        if active {
-            resp = resp.on_hover_cursor(egui::CursorIcon::ResizeHorizontal);
-        }
-        let p = ui.painter();
-        let cx = r.center().x.round();
-        p.rect_filled(Rect::from_min_max(r.min, Pos2::new(cx, r.max.y)), 0.0, palette.sidebar_bg);
-        p.rect_filled(Rect::from_min_max(Pos2::new(cx, r.min.y), r.max), 0.0, palette.canvas_bg);
-        let stroke = if active { Stroke::new(2.0, palette.accent) } else { Stroke::new(1.0, palette.border) };
-        p.line_segment([Pos2::new(cx, r.min.y), Pos2::new(cx, r.max.y)], stroke);
+    // Draggable 6px Gutter Splitter between Island 1 and Island 2
+    show_split_gutter(
+        ui,
+        &mut app.sidebar_width,
+        SplitGutterSpec {
+            id: "lorecraft_sidebar_gutter",
+            anchor_left_x: body_left + CRAFT_GAP,
+            min_width: 220.0,
+            max_width: max_sb,
+            default_width: 282.0,
+        },
+        &palette.suite,
+    );
 
-        if resp.double_clicked() {
-            app.sidebar_width = 304.0;
-        } else if resp.dragged()
-            && let Some(pos) = resp.interact_pointer_pos()
-        {
-            app.sidebar_width = (pos.x - body_left).clamp(220.0, max_sb);
-        }
-    });
+    // 3-Island History & DAG Mode (`V5-L04`): Island 1 (DAG) + 6px Gutter + Island 2 (Changed Files) + 6px Gutter + Island 3 (Snapshot)
+    let history_3island = if app.sidebar.tab == SidebarTab::History
+        && let ActiveSelection::HistoryRevision { revision, file_path } = &app.engine.selection
+        && app.engine.active_revision_detail.is_some()
+    {
+        Some((revision.clone(), file_path.clone()))
+    } else {
+        None
+    };
 
+    if let Some((revision, selected_file)) = history_3island {
+        let max_mid = (ui.available_width() - 360.0).clamp(200.0, 380.0);
+        app.history_files_width = app.history_files_width.clamp(196.0, max_mid);
+        let mid_anchor_x = body_left + CRAFT_GAP + app.sidebar_width + CRAFT_GAP;
+
+        let mut mid_action = None;
+        egui::Panel::left("lorecraft_history_delta_island")
+            .resizable(false)
+            .show_separator_line(false)
+            .exact_size(app.history_files_width)
+            .frame(Frame::new().fill(palette.suite.floor).inner_margin(Margin::same(0)))
+            .show(ui, |ui| {
+                show_craft_island(ui, &palette.suite, Margin { left: 0, right: 0, top: 0, bottom: 6 }, |ui| {
+                    if let Some(detail) = &app.engine.active_revision_detail {
+                        mid_action = show_history_delta_island(ui, detail, &revision, selected_file.as_deref(), &palette);
+                    }
+                });
+            });
+        if let Some(a) = mid_action {
+            app.handle_diff_action(&ctx, a);
+        }
+
+        show_split_gutter(
+            ui,
+            &mut app.history_files_width,
+            SplitGutterSpec {
+                id: "lorecraft_history_gutter",
+                anchor_left_x: mid_anchor_x,
+                min_width: 196.0,
+                max_width: max_mid,
+                default_width: 246.0,
+            },
+            &palette.suite,
+        );
+
+        let mut snap_action = None;
+        let right_meta = footer_context_metadata(app);
+        let left_rev = app
+            .engine
+            .active_revision_detail
+            .as_ref()
+            .map(|d| format!("Rev #{} · {}", d.summary.revision_number, d.summary.short_hash()))
+            .unwrap_or_else(|| inspector_footer_left(app));
+        egui::CentralPanel::default().frame(Frame::new().fill(palette.suite.floor).inner_margin(Margin::same(0))).show(ui, |ui| {
+            show_craft_island(ui, &palette.suite, Margin { left: 0, right: 6, top: 0, bottom: 6 }, |ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                let body_h = (ui.available_height() - CRAFT_FOOTER_H).max(160.0);
+                let w = ui.available_width();
+                ui.allocate_ui_with_layout(Vec2::new(w, body_h), egui::Layout::top_down(egui::Align::Min), |ui| {
+                    if let Some(detail) = &app.engine.active_revision_detail {
+                        snap_action =
+                            show_history_snapshot_island(ui, &app.engine, detail, &revision, selected_file.as_deref(), &mut app.diff_panel, &palette);
+                    }
+                });
+                show_island_footer(
+                    ui,
+                    IslandFooterSpec { left: &left_rev, right: &right_meta, left_is_error: false, left_accent: None },
+                    &palette.suite,
+                );
+            });
+        });
+        if let Some(a) = snap_action {
+            app.handle_diff_action(&ctx, a);
+        }
+        return;
+    }
+
+    // 2-Island Workbench Mode (`V5-L01` / `V5-D01` / `V5-L02` / `V5-L03`): Right Main Inspector Island + Embedded 26px Footer
     let mut diff_action = None;
-    egui::CentralPanel::default().frame(Frame::new().fill(palette.canvas_bg)).show(ui, |ui| {
-        diff_action = show_diff_panel(ui, &app.engine, &mut app.diff_panel, &palette);
+    let footer_left = if app.status_is_error { app.status_message.clone() } else { inspector_footer_left(app) };
+    let footer_right = footer_context_metadata(app);
+    let busy_lbl = app.runner.active_progress().map(|(l, _)| l);
+    egui::CentralPanel::default().frame(Frame::new().fill(palette.suite.floor).inner_margin(Margin::same(0))).show(ui, |ui| {
+        show_craft_island(ui, &palette.suite, Margin { left: 0, right: 6, top: 0, bottom: 6 }, |ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            let body_h = (ui.available_height() - CRAFT_FOOTER_H).max(160.0);
+            let w = ui.available_width();
+            ui.allocate_ui_with_layout(Vec2::new(w, body_h), egui::Layout::top_down(egui::Align::Min), |ui| {
+                diff_action = show_diff_panel(ui, &app.engine, &mut app.diff_panel, &palette);
+            });
+            show_island_footer(
+                ui,
+                IslandFooterSpec { left: &footer_left, right: &footer_right, left_is_error: app.status_is_error, left_accent: busy_lbl },
+                &palette.suite,
+            );
+        });
     });
     if let Some(a) = diff_action {
-        let ctx = ui.ctx().clone();
         app.handle_diff_action(&ctx, a);
     }
 }

@@ -1,20 +1,20 @@
-//! LoreCraft document toolbar & thin adapter over shared [`craft_preview_ui`].
+//! LoreCraft v5 document island header & thin adapter over shared [`craft_preview_ui`] and [`craft_shell_ui`].
 //!
 //! Supports Word (`.docx`, `.doc`, `.rtf`), Markdown (`.md`), Excel (`.xlsx`, `.xls`, `.ods`),
-//! PowerPoint (`.pptx`), and PDF (`.pdf`) with seamless `[Visual Diff | Preview | Text Diff]` switching.
+//! PowerPoint (`.pptx`), and PDF (`.pdf`) with seamless `[视觉对比 | 预览 | 文本]` segmented switching.
 
 use craft_preview_ui::{
     DiffPaneMeta, PreviewLabels, PreviewTheme, PreviewViewState, show_document_content, show_pptx_visual_diff, show_sheet_visual_diff,
     show_word_visual_diff_with_meta,
 };
-use egui::{Color32, CornerRadius, Frame, Margin, Pos2, Rect, RichText, Sense, Stroke, Ui, Vec2};
+use craft_shell_ui::{ChipStyle, paint_hairline, paint_hairline_chip, segmented_toggle};
+use egui::{Frame, Margin, RichText, Sense, Ui, Vec2};
 use lorecraft_preview::DocumentModel;
 
 use crate::diff_panel::{DiffPanelAction, DiffPanelState, show_embedded_text_diff, toolbar_icon_btn};
 use crate::i18n::tr;
-use crate::icons::{Icon, paint_file_icon_for_path, paint_icon};
+use crate::icons::{Icon, paint_file_icon_for_path};
 use crate::palette::LorePalette;
-use crate::widgets::paint_badge_pill;
 
 /// Active view mode for the document inspector.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -33,32 +33,32 @@ pub struct DocPreviewState {
     pub view: PreviewViewState,
 }
 
-/// Converts LoreCraft's [`LorePalette`] into a shared [`PreviewTheme`] for `craft-preview-ui`.
+/// Converts LoreCraft's [`LorePalette`] into a shared [`PreviewTheme`] aligned with v5 floating islands.
 #[must_use]
 pub fn preview_theme_from_palette(palette: &LorePalette) -> PreviewTheme {
-    let stage_bg = if palette.is_dark { palette.canvas_bg } else { Color32::from_rgb(0xF5, 0xF7, 0xFA) };
+    let s = palette.suite;
     PreviewTheme {
-        is_dark: palette.is_dark,
-        stage_bg,
-        card_bg: palette.card_bg,
-        sidebar_bg: palette.sidebar_bg,
-        code_bg: palette.input_bg,
-        hover_bg: palette.hover_bg,
-        border: palette.border,
-        divider: palette.divider,
-        text: palette.text,
-        text_sec: palette.text_sec,
-        text_muted: palette.text_muted,
-        accent: palette.accent,
-        syn_kw: palette.syn_kw,
-        syn_str: palette.syn_str,
-        syn_num: palette.syn_num,
-        syn_fn: palette.syn_fn,
-        syn_type: palette.accent_text,
-        syn_cmt: palette.syn_cmt,
-        log_err: palette.del_fg,
-        log_warn: palette.mod_fg,
-        log_info: palette.ren_fg,
+        is_dark: s.is_dark,
+        stage_bg: s.panel,
+        card_bg: s.panel,
+        sidebar_bg: s.panel_hdr,
+        code_bg: s.chip,
+        hover_bg: s.hover,
+        border: s.border,
+        divider: s.divider,
+        text: s.text,
+        text_sec: s.text_sec,
+        text_muted: s.text_muted,
+        accent: s.accent,
+        syn_kw: s.syn_kw,
+        syn_str: s.syn_str,
+        syn_num: s.syn_num,
+        syn_fn: s.syn_fn,
+        syn_type: s.accent_text,
+        syn_cmt: s.syn_cmt,
+        log_err: s.err,
+        log_warn: s.warn,
+        log_info: s.info,
     }
 }
 
@@ -157,30 +157,34 @@ fn show_doc_toolbar(
     palette: &LorePalette,
 ) -> Option<DiffPanelAction> {
     let mut action = None;
-    // Monochrome hairline format tag — the Material file icon next to it already provides the crisp brand hue.
-    let (badge_fg, badge_bg) = (palette.meta_fg, palette.meta_bg);
     let has_visual_diff = model.word_visual_diff.is_some() || model.pptx_visual_diff.is_some() || model.sheet_visual_diff.is_some();
     let has_text_diff = model.text_diff.is_some();
 
-    Frame::new().fill(palette.chrome_bg).inner_margin(Margin::symmetric(14, 7)).show(ui, |ui| {
+    // 38px clean transparent floating island header (`V5-L01` / `V5-L02` / `V5-L03`) so top 8px corners remain sharp
+    Frame::new().inner_margin(Margin::symmetric(14, 5)).show(ui, |ui| {
         let w = ui.available_width();
-        ui.allocate_ui_with_layout(Vec2::new(w, 28.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+        ui.allocate_ui_with_layout(Vec2::new(w, 27.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
 
-            let (ic_r, _) = ui.allocate_exact_size(Vec2::splat(16.0), Sense::hover());
+            let (ic_r, _) = ui.allocate_exact_size(Vec2::splat(15.0), Sense::hover());
             paint_file_icon_for_path(ui.painter(), ic_r, path);
 
+            ui.label(RichText::new(path).size(12.0).strong().monospace().color(palette.text));
+
             let badge_w = if model.format_badge.len() <= 2 {
-                34.0
+                32.0
             } else if model.format_badge.len() == 3 {
                 38.0
             } else {
                 44.0
             };
             let (br, _) = ui.allocate_exact_size(Vec2::new(badge_w, 20.0), Sense::hover());
-            paint_badge_pill(ui.painter(), br, model.format_badge, badge_fg, badge_bg, true);
-
-            ui.label(RichText::new(path).size(12.5).strong().monospace().color(palette.text));
+            paint_hairline_chip(
+                ui.painter(),
+                br,
+                model.format_badge,
+                ChipStyle { fg: palette.suite.text_sec, bg: palette.suite.chip, border: palette.suite.border, dot: None, mono: true, font_size: 9.5 },
+            );
 
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
@@ -200,45 +204,25 @@ fn show_doc_toolbar(
         });
     });
 
-    let (div_r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 1.0), Sense::hover());
-    ui.painter().rect_filled(div_r, 0.0, palette.border);
+    paint_hairline(ui, palette.suite.divider);
     action
 }
 
 fn show_doc_mode_toggle(ui: &mut Ui, mode: &mut DocViewMode, has_visual: bool, has_text: bool, palette: &LorePalette) {
-    let mut items: Vec<(DocViewMode, Icon, &str, &str)> = Vec::with_capacity(3);
+    let mut modes: Vec<DocViewMode> = Vec::with_capacity(3);
+    let mut labels: Vec<&str> = Vec::with_capacity(3);
     if has_visual {
-        items.push((DocViewMode::VisualDiff, Icon::Columns2, tr("Visual Diff"), "doc_mode_vdiff"));
+        modes.push(DocViewMode::VisualDiff);
+        labels.push(tr("Visual Diff"));
     }
-    items.push((DocViewMode::Preview, Icon::BookOpen, tr("Preview"), "doc_mode_preview"));
+    modes.push(DocViewMode::Preview);
+    labels.push(tr("Preview"));
     if has_text {
-        items.push((DocViewMode::TextDiff, Icon::CodeXml, tr("Text Diff"), "doc_mode_tdiff"));
+        modes.push(DocViewMode::TextDiff);
+        labels.push(tr("Text"));
     }
-
-    let cell_w = 28.0;
-    let total_w = cell_w * items.len() as f32 + 4.0;
-    let (seg_r, _) = ui.allocate_exact_size(Vec2::new(total_w, 28.0), Sense::hover());
-    let p = ui.painter();
-    p.rect_filled(seg_r, CornerRadius::same(7), palette.input_bg);
-    p.rect_stroke(seg_r, CornerRadius::same(7), Stroke::new(1.0, palette.border), egui::StrokeKind::Inside);
-
-    for (idx, (item_mode, icon, tip, id_salt)) in items.into_iter().enumerate() {
-        let cell_r = Rect::from_min_size(Pos2::new(seg_r.min.x + 2.0 + idx as f32 * cell_w, seg_r.min.y + 2.0), Vec2::new(cell_w, 24.0));
-        let mut resp = ui.interact(cell_r, ui.scope_id().with(id_salt), Sense::click());
-        if resp.hovered() {
-            resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
-        }
-        let active = *mode == item_mode;
-        if active {
-            p.rect_filled(cell_r, CornerRadius::same(5), palette.chrome_elev);
-            p.rect_stroke(cell_r, CornerRadius::same(5), Stroke::new(1.0, palette.border), egui::StrokeKind::Inside);
-        } else if resp.hovered() {
-            p.rect_filled(cell_r, CornerRadius::same(5), palette.hover_bg);
-        }
-        let fg = if active { palette.accent_text } else { palette.text_muted };
-        paint_icon(p, Rect::from_center_size(cell_r.center(), Vec2::splat(14.0)), icon, fg);
-        if resp.on_hover_text(tip).clicked() {
-            *mode = item_mode;
-        }
+    let active_idx = modes.iter().position(|&m| m == *mode).unwrap_or(0);
+    if let Some(next) = segmented_toggle(ui, "doc_mode_seg", &labels, active_idx, &palette.suite) {
+        *mode = modes[next];
     }
 }
