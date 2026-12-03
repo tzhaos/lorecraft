@@ -29,11 +29,11 @@ lorecraft-mcp = { path = "crates/mcp" }
 lorecraft-ui-egui = { path = "crates/ui-egui" }
 
 # Shared Craft extension crates — single pinned rev (tzhaos/craft-libs-ext)
-craft-encoding = { git = "https://github.com/tzhaos/craft-libs-ext", rev = "6a19b3c23b3b0a3f8010a6ec4f0ff531ec945849", version = "=0.1.0" }
-craft-icons = { git = "https://github.com/tzhaos/craft-libs-ext", rev = "6a19b3c23b3b0a3f8010a6ec4f0ff531ec945849", version = "=0.1.0" }
-craft-syntax = { git = "https://github.com/tzhaos/craft-libs-ext", rev = "6a19b3c23b3b0a3f8010a6ec4f0ff531ec945849", version = "=0.1.0" }
-craft-preview = { git = "https://github.com/tzhaos/craft-libs-ext", rev = "6a19b3c23b3b0a3f8010a6ec4f0ff531ec945849", version = "=0.1.0" }
-craft-preview-ui = { git = "https://github.com/tzhaos/craft-libs-ext", rev = "6a19b3c23b3b0a3f8010a6ec4f0ff531ec945849", version = "=0.1.0" }
+craft-encoding = { git = "https://github.com/tzhaos/craft-libs-ext", rev = "658d2be6def0a7cc14917f614ffd363ad4b7923b", version = "=0.1.0" }
+craft-icons = { git = "https://github.com/tzhaos/craft-libs-ext", rev = "658d2be6def0a7cc14917f614ffd363ad4b7923b", version = "=0.1.0" }
+craft-syntax = { git = "https://github.com/tzhaos/craft-libs-ext", rev = "658d2be6def0a7cc14917f614ffd363ad4b7923b", version = "=0.1.0" }
+craft-preview = { git = "https://github.com/tzhaos/craft-libs-ext", rev = "658d2be6def0a7cc14917f614ffd363ad4b7923b", version = "=0.1.0" }
+craft-preview-ui = { git = "https://github.com/tzhaos/craft-libs-ext", rev = "658d2be6def0a7cc14917f614ffd363ad4b7923b", version = "=0.1.0" }
 
 # ArtCraft shared libraries — single pinned main rev (storytold/craft-libs)
 craft-atomic = { git = "https://github.com/storytold/craft-libs", rev = "b35f1f64f39dd05f98aba784dae7ea4dc79d9277", version = "=0.1.0" }

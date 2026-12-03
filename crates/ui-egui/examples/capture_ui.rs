@@ -50,24 +50,179 @@ fn write_sample_docx(path: &Path, revision_note: &str) -> Result<(), String> {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
     let mut doc = craft_wordmodel::Document::default();
-    doc.core.title = "Retinal CLAHE Study — Cover Letter".to_owned();
+    doc.core.title = "Retinal CLAHE Study — Empirical Specification".to_owned();
     doc.body.push(craft_wordmodel::para_block(
-        craft_wordmodel::Paragraph::with_text("Manuscript Revision Summary", Default::default()).styled("Heading1"),
+        craft_wordmodel::Paragraph::with_text("1. Identification & Objective Function", Default::default()).styled("Heading1"),
     ));
     doc.body.push(craft_wordmodel::para_block(craft_wordmodel::Paragraph::with_text(revision_note, Default::default())));
-    doc.body.push(craft_wordmodel::para_block(craft_wordmodel::Paragraph::with_text("Benchmark Metrics", Default::default()).styled("Heading2")));
-    let mut tbl = craft_wordmodel::Table::new(3, 3, 460.0);
+
+    // Display 2D OMML equation with fractions, sum limits, and radical + equation number (1)
+    let mut eq_para = craft_wordmodel::Paragraph::new();
+    let tree = craft_wordmodel::math_latex::parse_latex(
+        r"\mathrm{PSNR} = 10 \log_{10}\left(\frac{\mathrm{MAX}_I^2}{\frac{1}{MN}\sum_{i=1}^{M}\sum_{j=1}^{N}(I_{ij}-\hat{I}_{ij})^2}\right)",
+    );
+    eq_para.text.push(craft_wordmodel::para::OBJ);
+    eq_para.text.push_str(" (1)");
+    eq_para.runs.push(craft_wordmodel::Run { len: eq_para.text.len(), props: Default::default() });
+    eq_para.objects.push(craft_wordmodel::InlineObject::Equation {
+        linear: craft_wordmodel::math::to_linear(&tree),
+        display: true,
+        math: craft_wordmodel::math::Math { nodes: tree, ..Default::default() },
+    });
+    doc.body.push(craft_wordmodel::para_block(eq_para));
+
+    // Embedded OOXML clustered column chart
+    let mut ch_para = craft_wordmodel::Paragraph::new();
+    ch_para.text.push(craft_wordmodel::para::OBJ);
+    ch_para.runs.push(craft_wordmodel::Run { len: craft_wordmodel::para::OBJ.len_utf8(), props: Default::default() });
+    let mut spec = craft_wordmodel::chart::ChartSpec::sample(craft_wordmodel::chart::ChartType::Column);
+    spec.title = Some("Cross-Dataset PSNR Benchmark (dB)".to_owned());
+    spec.categories = vec!["DRIVE".to_owned(), "STARE".to_owned(), "CHASE_DB1".to_owned(), "HRF".to_owned()];
+    spec.series = vec![
+        craft_wordmodel::chart::ChartSeries {
+            name: "Baseline v1".to_owned(),
+            values: vec![Some(31.2), Some(30.8), Some(32.1), Some(30.4)],
+            ..Default::default()
+        },
+        craft_wordmodel::chart::ChartSeries {
+            name: "CLAHE v2.1".to_owned(),
+            values: vec![Some(34.8), Some(33.9), Some(35.1), Some(34.4)],
+            ..Default::default()
+        },
+    ];
+    spec.data_labels = true;
+    let graphic = craft_wordmodel::graphic::Graphic {
+        kind: craft_wordmodel::graphic::GraphicKind::Chart,
+        chart: Some(std::sync::Arc::new(spec)),
+        w: 440.0,
+        h: 220.0,
+        ..Default::default()
+    };
+    ch_para.objects.push(craft_wordmodel::InlineObject::Graphic {
+        w: 440.0,
+        h: 220.0,
+        alt: "Cross-Dataset PSNR Benchmark".to_owned(),
+        float: Default::default(),
+        graphic: std::sync::Arc::new(graphic),
+    });
+    doc.body.push(craft_wordmodel::para_block(ch_para));
+
+    // Academic three-line table
+    doc.body.push(craft_wordmodel::para_block(
+        craft_wordmodel::Paragraph::with_text("Table 1. Quantitative Ablation Across Validation Splits", Default::default()).styled("Heading2"),
+    ));
+    let mut tbl = craft_wordmodel::Table::new(3, 4, 460.0);
+    let thick = craft_wordmodel::props::Border::single(1.5);
+    let nil = craft_wordmodel::props::Border { style: craft_wordmodel::props::BorderStyle::None, width: 0.0, color: None, space: 0.0 };
+    tbl.props.borders = Some(craft_wordmodel::props::Borders {
+        top: Some(thick),
+        bottom: Some(thick),
+        left: Some(nil),
+        right: Some(nil),
+        between: Some(nil),
+        inside_v: Some(nil),
+    });
+    tbl.rows[0].props.header = true;
     tbl.rows[0].cells[0] = craft_wordmodel::Cell::with_text("Pipeline");
-    tbl.rows[0].cells[1] = craft_wordmodel::Cell::with_text("PSNR (dB)");
-    tbl.rows[0].cells[2] = craft_wordmodel::Cell::with_text("SSIM");
+    tbl.rows[0].cells[1] = craft_wordmodel::Cell::with_text("Clip Limit");
+    tbl.rows[0].cells[2] = craft_wordmodel::Cell::with_text("PSNR (dB)");
+    tbl.rows[0].cells[3] = craft_wordmodel::Cell::with_text("SSIM");
     tbl.rows[1].cells[0] = craft_wordmodel::Cell::with_text("Baseline v1");
-    tbl.rows[1].cells[1] = craft_wordmodel::Cell::with_text("31.20");
-    tbl.rows[1].cells[2] = craft_wordmodel::Cell::with_text("0.921");
+    tbl.rows[1].cells[1] = craft_wordmodel::Cell::with_text("1.2");
+    tbl.rows[1].cells[2] = craft_wordmodel::Cell::with_text("31.20");
+    tbl.rows[1].cells[3] = craft_wordmodel::Cell::with_text("0.921");
     tbl.rows[2].cells[0] = craft_wordmodel::Cell::with_text("Adaptive CLAHE v2.1");
-    tbl.rows[2].cells[1] = craft_wordmodel::Cell::with_text("34.82");
-    tbl.rows[2].cells[2] = craft_wordmodel::Cell::with_text("0.958");
+    tbl.rows[2].cells[1] = craft_wordmodel::Cell::with_text("2.0");
+    tbl.rows[2].cells[2] = craft_wordmodel::Cell::with_text("34.82");
+    tbl.rows[2].cells[3] = craft_wordmodel::Cell::with_text("0.958");
     doc.body.push(std::sync::Arc::new(craft_wordmodel::Block::Table(tbl)));
     let bytes = craft_docx::write(&doc).map_err(|e| e.to_string())?;
+    std::fs::write(path, bytes).map_err(|e| e.to_string())
+}
+
+fn write_sample_pptx(path: &Path) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let mut pres = craft_pptx::Presentation::default();
+    pres.props.title = "CLAHE v2.1 Lab Seminar".to_owned();
+    let (master, last_id) = craft_pptx::Defaults::master(&craft_pptx::Plain, pres.slide_size, 1);
+    let layout_id = master.layouts[0].id;
+    pres.masters.push(std::sync::Arc::new(master));
+    pres.next_id = last_id + 1;
+
+    let mut slide = craft_pptx::Slide { id: craft_pptx::SlideId(256), layout: layout_id, ..Default::default() };
+    let mut banner = craft_pptx::Shape {
+        id: craft_pptx::ShapeId(10),
+        xfrm: Some(craft_pptx::Xfrm { x: 48.0, y: 36.0, w: 864.0, h: 78.0, ..Default::default() }),
+        fill: Some(craft_pptx::Fill::solid(craft_pptx::ColorRef::rgb(craft_pptx::Rgba::rgb(0x1E, 0x3A, 0x8A)))),
+        geom: craft_pptx::Geom::preset("roundRect"),
+        ..Default::default()
+    };
+    let mut title_body = craft_pptx::TextBody::default();
+    title_body.paragraphs.push(craft_pptx::Paragraph {
+        runs: vec![craft_pptx::Run::with(
+            "Adaptive CLAHE v2.1 — Retinal Micro-Vessel Results",
+            craft_pptx::RunProps {
+                bold: Some(true),
+                size: Some(26.0),
+                fill: Some(craft_pptx::Fill::solid(craft_pptx::ColorRef::rgb(craft_pptx::Rgba::WHITE))),
+                ..Default::default()
+            },
+        )],
+        ..Default::default()
+    });
+    banner.text = Some(title_body);
+    slide.shapes.push(banner);
+
+    let mut chart = craft_pptx::Chart {
+        kind: craft_pptx::chart::ChartType::Column,
+        title: Some("PSNR Improvement (dB)".to_owned()),
+        categories: vec!["DRIVE".to_owned(), "STARE".to_owned(), "HRF".to_owned()],
+        series: vec![
+            craft_pptx::chart::Series { name: "v1".to_owned(), values: vec![Some(31.2), Some(30.8), Some(30.4)], ..Default::default() },
+            craft_pptx::chart::Series { name: "v2.1".to_owned(), values: vec![Some(34.8), Some(33.9), Some(34.4)], ..Default::default() },
+        ],
+        legend: Some("b".to_owned()),
+        data_labels: true,
+        ..Default::default()
+    };
+    chart.gridlines = true;
+    slide.shapes.push(craft_pptx::Shape {
+        id: craft_pptx::ShapeId(11),
+        xfrm: Some(craft_pptx::Xfrm { x: 48.0, y: 136.0, w: 500.0, h: 350.0, ..Default::default() }),
+        kind: craft_pptx::ShapeKind::Chart(Box::new(chart)),
+        ..Default::default()
+    });
+
+    let mut card = craft_pptx::Shape {
+        id: craft_pptx::ShapeId(12),
+        xfrm: Some(craft_pptx::Xfrm { x: 576.0, y: 136.0, w: 336.0, h: 350.0, ..Default::default() }),
+        fill: Some(craft_pptx::Fill::solid(craft_pptx::ColorRef::rgb(craft_pptx::Rgba::rgb(0xF8, 0xFA, 0xFC)))),
+        geom: craft_pptx::Geom::preset("roundRect"),
+        ..Default::default()
+    };
+    let mut body = craft_pptx::TextBody::default();
+    for line in
+        ["Key Takeaways", "Clip limit tuned to 2.0 on 8x8 tile grid", "SSIM increased from 0.921 to 0.958", "Zero hallucinated vessel artifacts"]
+    {
+        body.paragraphs.push(craft_pptx::Paragraph {
+            runs: vec![craft_pptx::Run::with(
+                line,
+                craft_pptx::RunProps {
+                    bold: Some(line == "Key Takeaways"),
+                    size: Some(if line == "Key Takeaways" { 18.0 } else { 14.0 }),
+                    ..Default::default()
+                },
+            )],
+            ..Default::default()
+        });
+    }
+    card.text = Some(body);
+    slide.shapes.push(card);
+    pres.slides.push(std::sync::Arc::new(slide));
+
+    let bytes = craft_pptx::export(&pres, &craft_pptx::Plain).map_err(|e| e.to_string())?;
     std::fs::write(path, bytes).map_err(|e| e.to_string())
 }
 
@@ -186,9 +341,10 @@ fn build_demo_repo(root: &Path) -> Result<(), String> {
         &root.join("docs/03_Cover_Letter.docx"),
         "Final revised submission cover letter incorporating adaptive CLAHE v2.1 results (PSNR 34.82 dB, SSIM 0.958), updated Table 1, and full author disclosures.",
     )?;
+    write_sample_pptx(&root.join("docs/04_Lab_Seminar.pptx"))?;
     std::fs::write(
         root.join("scripts/lab_notes.md"),
-        "# CLAHE Experiment v2.1\n\nUpdated adaptive clip limit and tile grid for retinal micro-vessel preservation.\n\n> Adaptive CLAHE v2.1 reaches **34.82 dB PSNR** and `0.958` SSIM across the validation split.\n\n## Parameter Summary\n\n| Pipeline | Clip Limit | PSNR (dB) | SSIM |\n| --- | --- | --- | --- |\n| Baseline v1 | 1.2 | 31.20 | 0.921 |\n| Adaptive CLAHE v2.1 | 2.0 | 34.82 | 0.958 |\n\n```rust\nfn enhance_channel(clip_limit: f32) -> f32 {\n    clip_limit.clamp(1.0, 4.0)\n}\n```\n",
+        "# CLAHE Experiment v2.1\n\nUpdated adaptive clip limit $\\gamma = 2.0$ and tile grid $8 \\times 8$ for retinal micro-vessel preservation.\n\n$$\\mathrm{SSIM}(x,y) = \\frac{(2\\mu_x\\mu_y + c_1)(2\\sigma_{xy} + c_2)}{(\\mu_x^2 + \\mu_y^2 + c_1)(\\sigma_x^2 + \\sigma_y^2 + c_2)}$$\n\n> Adaptive CLAHE v2.1 reaches **34.82 dB PSNR** and `0.958` SSIM across the validation split.\n\n## Parameter Summary\n\n| Pipeline | Clip Limit | PSNR (dB) | SSIM |\n| --- | --- | --- | --- |\n| Baseline v1 | 1.2 | 31.20 | 0.921 |\n| Adaptive CLAHE v2.1 | 2.0 | 34.82 | 0.958 |\n\n```rust\nfn enhance_channel(clip_limit: f32) -> f32 {\n    clip_limit.clamp(1.0, 4.0)\n}\n```\n",
     )
     .map_err(|e| e.to_string())?;
 
@@ -460,11 +616,26 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
 
-    // 19: Simplified Chinese Light Read-Only Markdown Preview (via official craft-markdown)
+    // 19: Simplified Chinese Light Read-Only Markdown Preview (with 2D LaTeX equations)
     driver.app_mut().engine.file_history_modal = None;
     driver.run_engine(EngineCommand::SelectWorkingFile("scripts/lab_notes.md".to_owned()));
     if let Err(e) = driver.capture_png(&out_dir.join("19_zh_light_markdown_preview.png")) {
         eprintln!("capture 19 failed: {e}");
+        return ExitCode::FAILURE;
+    }
+
+    // 20: Simplified Chinese Light 16:9 Visual PPTX Slide Canvas (with live OOXML chart)
+    driver.run_engine(EngineCommand::SelectWorkingFile("docs/04_Lab_Seminar.pptx".to_owned()));
+    if let Err(e) = driver.capture_png(&out_dir.join("20_zh_light_pptx_preview.png")) {
+        eprintln!("capture 20 failed: {e}");
+        return ExitCode::FAILURE;
+    }
+
+    // 21: Dark Mode Read-Only DOCX Preview (2D OMML math + vector chart + three-line table)
+    driver.set_mode(ModeChoice::Dark);
+    driver.run_engine(EngineCommand::SelectWorkingFile("docs/03_Cover_Letter.docx".to_owned()));
+    if let Err(e) = driver.capture_png(&out_dir.join("21_zh_dark_docx_preview.png")) {
+        eprintln!("capture 21 failed: {e}");
         return ExitCode::FAILURE;
     }
 
