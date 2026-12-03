@@ -1,9 +1,9 @@
 //! LoreCraft document toolbar & thin adapter over shared [`craft_preview_ui`].
 //!
-//! Supports Word (`.docx`), Markdown (`.md` via official `craft-markdown`), Excel (`.xlsx`),
-//! PowerPoint (`.pptx`), and PDF (`.pdf`) with seamless `[Preview | Text Diff]` switching.
+//! Supports Word (`.docx`, `.doc`, `.rtf`), Markdown (`.md`), Excel (`.xlsx`, `.xls`, `.ods`),
+//! PowerPoint (`.pptx`), and PDF (`.pdf`) with seamless `[Visual Diff | Preview | Text Diff]` switching.
 
-use craft_preview_ui::{PreviewLabels, PreviewTheme, PreviewViewState, show_document_content};
+use craft_preview_ui::{PreviewLabels, PreviewTheme, PreviewViewState, show_document_content, show_word_visual_diff};
 use egui::{Color32, CornerRadius, Frame, Margin, Pos2, Rect, RichText, Sense, Stroke, Ui, Vec2};
 use lorecraft_preview::{DocumentContent, DocumentKind, DocumentModel, format_bytes};
 
@@ -13,11 +13,20 @@ use crate::icons::{Icon, paint_file_icon_for_path, paint_icon};
 use crate::palette::LorePalette;
 use crate::widgets::paint_badge_pill;
 
+/// Active view mode for the document inspector.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum DocViewMode {
+    VisualDiff,
+    #[default]
+    Preview,
+    TextDiff,
+}
+
 /// Transient UI state for the active read-only document preview.
 #[derive(Default)]
 pub struct DocPreviewState {
     pub active_path: String,
-    pub show_text_diff: bool,
+    pub mode: DocViewMode,
     pub view: PreviewViewState,
 }
 
@@ -50,7 +59,7 @@ pub fn preview_theme_from_palette(palette: &LorePalette) -> PreviewTheme {
     }
 }
 
-/// Renders a read-only Office, Markdown, or PDF document preview with optional text diff toggle.
+/// Renders a read-only Office, Markdown, or PDF document preview with Visual Diff / Preview / Text Diff switching.
 pub fn show_document_preview(
     ui: &mut Ui,
     path: &str,
@@ -59,18 +68,24 @@ pub fn show_document_preview(
     palette: &LorePalette,
 ) -> Option<DiffPanelAction> {
     let doc_state = &mut diff_state.doc_preview;
+    let has_visual_diff = model.word_visual_diff.is_some();
+    let has_text_diff = model.text_diff.is_some();
+
     if doc_state.active_path != path {
         doc_state.active_path = path.to_owned();
-        doc_state.show_text_diff = false;
+        doc_state.mode = if has_visual_diff { DocViewMode::VisualDiff } else { DocViewMode::Preview };
     }
-    if model.text_diff.is_none() {
-        doc_state.show_text_diff = false;
+    if doc_state.mode == DocViewMode::VisualDiff && !has_visual_diff {
+        doc_state.mode = DocViewMode::Preview;
+    }
+    if doc_state.mode == DocViewMode::TextDiff && !has_text_diff {
+        doc_state.mode = DocViewMode::Preview;
     }
 
     ui.spacing_mut().item_spacing.y = 0.0;
     let action = show_doc_toolbar(ui, path, model, doc_state, palette);
 
-    if doc_state.show_text_diff
+    if doc_state.mode == DocViewMode::TextDiff
         && let Some(td) = &model.text_diff
     {
         show_embedded_text_diff(ui, td, diff_state.split_text_diff, palette);
@@ -85,9 +100,25 @@ pub fn show_document_preview(
         truncated_rows_prefix: tr("Showing first 250 of"),
         slide_prefix: tr("Slide"),
         showing_pages_prefix: tr("Showing first"),
+        baseline_old: tr("Baseline (Old)"),
+        working_new: tr("Working (New)"),
+        changes_only: tr("Changes Only"),
+        unchanged_blocks: tr("unchanged blocks"),
+        diff_equations: tr("equations"),
+        diff_charts: tr("charts"),
+        diff_tables: tr("tables"),
+        diff_figures: tr("figures"),
+        diff_paragraphs: tr("paragraphs"),
     };
-    show_document_content(ui, path, &model.content, &mut doc_state.view, &theme, &labels);
 
+    if doc_state.mode == DocViewMode::VisualDiff
+        && let Some(vdiff) = model.word_visual_diff.as_deref()
+    {
+        show_word_visual_diff(ui, vdiff, &mut doc_state.view, &theme, &labels);
+        return action;
+    }
+
+    show_document_content(ui, path, &model.content, &mut doc_state.view, &theme, &labels);
     action
 }
 
@@ -107,6 +138,8 @@ fn show_doc_toolbar(
         DocumentKind::Pdf => (palette.del_fg, palette.del_bg),
     };
     let stats_summary = doc_stats_summary(model);
+    let has_visual_diff = model.word_visual_diff.is_some();
+    let has_text_diff = model.text_diff.is_some();
 
     Frame::new().fill(palette.chrome_bg).inner_margin(Margin::symmetric(14, 7)).show(ui, |ui| {
         let w = ui.available_width();
@@ -140,8 +173,8 @@ fn show_doc_toolbar(
                 if !model.plain_text.is_empty() && toolbar_icon_btn(ui, Icon::Copy, false, palette.text_sec, tr("Copy Text"), palette).clicked() {
                     action = Some(DiffPanelAction::CopyToClipboard(model.plain_text.clone()));
                 }
-                if model.text_diff.is_some() {
-                    show_doc_mode_toggle(ui, &mut doc_state.show_text_diff, palette);
+                if has_visual_diff || has_text_diff {
+                    show_doc_mode_toggle(ui, &mut doc_state.mode, has_visual_diff, has_text_diff, palette);
                 }
             });
         });
@@ -152,43 +185,41 @@ fn show_doc_toolbar(
     action
 }
 
-fn show_doc_mode_toggle(ui: &mut Ui, show_text_diff: &mut bool, palette: &LorePalette) {
+fn show_doc_mode_toggle(ui: &mut Ui, mode: &mut DocViewMode, has_visual: bool, has_text: bool, palette: &LorePalette) {
+    let mut items: Vec<(DocViewMode, Icon, &str, &str)> = Vec::with_capacity(3);
+    if has_visual {
+        items.push((DocViewMode::VisualDiff, Icon::Columns2, tr("Visual Diff"), "doc_mode_vdiff"));
+    }
+    items.push((DocViewMode::Preview, Icon::BookOpen, tr("Preview"), "doc_mode_preview"));
+    if has_text {
+        items.push((DocViewMode::TextDiff, Icon::CodeXml, tr("Text Diff"), "doc_mode_tdiff"));
+    }
+
     let cell_w = 28.0;
-    let (seg_r, _) = ui.allocate_exact_size(Vec2::new(cell_w * 2.0 + 4.0, 28.0), Sense::hover());
+    let total_w = cell_w * items.len() as f32 + 4.0;
+    let (seg_r, _) = ui.allocate_exact_size(Vec2::new(total_w, 28.0), Sense::hover());
     let p = ui.painter();
     p.rect_filled(seg_r, CornerRadius::same(7), palette.input_bg);
     p.rect_stroke(seg_r, CornerRadius::same(7), Stroke::new(1.0, palette.border), egui::StrokeKind::Inside);
 
-    let left_r = Rect::from_min_size(Pos2::new(seg_r.min.x + 2.0, seg_r.min.y + 2.0), Vec2::new(cell_w, 24.0));
-    let right_r = Rect::from_min_size(Pos2::new(left_r.max.x, seg_r.min.y + 2.0), Vec2::new(cell_w, 24.0));
-    let mut l_resp = ui.interact(left_r, ui.scope_id().with("doc_mode_preview"), Sense::click());
-    let mut r_resp = ui.interact(right_r, ui.scope_id().with("doc_mode_diff"), Sense::click());
-    if l_resp.hovered() {
-        l_resp = l_resp.on_hover_cursor(egui::CursorIcon::PointingHand);
-    }
-    if r_resp.hovered() {
-        r_resp = r_resp.on_hover_cursor(egui::CursorIcon::PointingHand);
-    }
-
-    let active_r = if *show_text_diff { right_r } else { left_r };
-    p.rect_filled(active_r, CornerRadius::same(5), palette.chrome_elev);
-    p.rect_stroke(active_r, CornerRadius::same(5), Stroke::new(1.0, palette.border), egui::StrokeKind::Inside);
-    if !*show_text_diff && r_resp.hovered() {
-        p.rect_filled(right_r, CornerRadius::same(5), palette.hover_bg);
-    } else if *show_text_diff && l_resp.hovered() {
-        p.rect_filled(left_r, CornerRadius::same(5), palette.hover_bg);
-    }
-
-    let preview_fg = if !*show_text_diff { palette.accent_text } else { palette.text_muted };
-    let diff_fg = if *show_text_diff { palette.accent_text } else { palette.text_muted };
-    paint_icon(p, Rect::from_center_size(left_r.center(), Vec2::splat(14.0)), Icon::BookOpen, preview_fg);
-    paint_icon(p, Rect::from_center_size(right_r.center(), Vec2::splat(14.0)), Icon::CodeXml, diff_fg);
-
-    if l_resp.on_hover_text(tr("Preview")).clicked() {
-        *show_text_diff = false;
-    }
-    if r_resp.on_hover_text(tr("Text Diff")).clicked() {
-        *show_text_diff = true;
+    for (idx, (item_mode, icon, tip, id_salt)) in items.into_iter().enumerate() {
+        let cell_r = Rect::from_min_size(Pos2::new(seg_r.min.x + 2.0 + idx as f32 * cell_w, seg_r.min.y + 2.0), Vec2::new(cell_w, 24.0));
+        let mut resp = ui.interact(cell_r, ui.scope_id().with(id_salt), Sense::click());
+        if resp.hovered() {
+            resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
+        }
+        let active = *mode == item_mode;
+        if active {
+            p.rect_filled(cell_r, CornerRadius::same(5), palette.chrome_elev);
+            p.rect_stroke(cell_r, CornerRadius::same(5), Stroke::new(1.0, palette.border), egui::StrokeKind::Inside);
+        } else if resp.hovered() {
+            p.rect_filled(cell_r, CornerRadius::same(5), palette.hover_bg);
+        }
+        let fg = if active { palette.accent_text } else { palette.text_muted };
+        paint_icon(p, Rect::from_center_size(cell_r.center(), Vec2::splat(14.0)), icon, fg);
+        if resp.on_hover_text(tip).clicked() {
+            *mode = item_mode;
+        }
     }
 }
 

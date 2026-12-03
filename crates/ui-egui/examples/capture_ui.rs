@@ -45,7 +45,7 @@ fn write_synthetic_fundus(path: &Path, boost: f32, seed: u32) -> Result<(), Stri
     img.save(path).map_err(|e| e.to_string())
 }
 
-fn write_sample_docx(path: &Path, revision_note: &str) -> Result<(), String> {
+fn write_sample_docx(path: &Path, revision_note: &str, v2: bool) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
@@ -56,11 +56,14 @@ fn write_sample_docx(path: &Path, revision_note: &str) -> Result<(), String> {
     ));
     doc.body.push(craft_wordmodel::para_block(craft_wordmodel::Paragraph::with_text(revision_note, Default::default())));
 
-    // Display 2D OMML equation with fractions, sum limits, and radical + equation number (1)
+    // Display 2D OMML equation with real baseline-vs-revised symbolic difference + equation number (1)
     let mut eq_para = craft_wordmodel::Paragraph::new();
-    let tree = craft_wordmodel::math_latex::parse_latex(
-        r"\mathrm{PSNR} = 10 \log_{10}\left(\frac{\mathrm{MAX}_I^2}{\frac{1}{MN}\sum_{i=1}^{M}\sum_{j=1}^{N}(I_{ij}-\hat{I}_{ij})^2}\right)",
-    );
+    let eq_latex = if v2 {
+        r"\mathrm{PSNR} = 10 \log_{10}\left(\frac{\mathrm{MAX}_I^2}{\frac{1}{MN}\sum_{i=1}^{M}\sum_{j=1}^{N}(I_{ij}-\hat{I}_{ij})^2 + \lambda}\right)"
+    } else {
+        r"\mathrm{PSNR} = 10 \log_{10}\left(\frac{\mathrm{MAX}_I^2}{\frac{1}{MN}\sum_{i=1}^{M}\sum_{j=1}^{N}(I_{ij}-\tilde{I}_{ij})^2}\right)"
+    };
+    let tree = craft_wordmodel::math_latex::parse_latex(eq_latex);
     eq_para.text.push(craft_wordmodel::para::OBJ);
     eq_para.text.push_str(" (1)");
     eq_para.runs.push(craft_wordmodel::Run { len: eq_para.text.len(), props: Default::default() });
@@ -71,24 +74,21 @@ fn write_sample_docx(path: &Path, revision_note: &str) -> Result<(), String> {
     });
     doc.body.push(craft_wordmodel::para_block(eq_para));
 
-    // Embedded OOXML clustered column chart
+    // Embedded OOXML clustered column chart (v1 vs v2 values so Visual Diff shows +Δ badges!)
     let mut ch_para = craft_wordmodel::Paragraph::new();
     ch_para.text.push(craft_wordmodel::para::OBJ);
     ch_para.runs.push(craft_wordmodel::Run { len: craft_wordmodel::para::OBJ.len_utf8(), props: Default::default() });
     let mut spec = craft_wordmodel::chart::ChartSpec::sample(craft_wordmodel::chart::ChartType::Column);
     spec.title = Some("Cross-Dataset PSNR Benchmark (dB)".to_owned());
     spec.categories = vec!["DRIVE".to_owned(), "STARE".to_owned(), "CHASE_DB1".to_owned(), "HRF".to_owned()];
+    let v2_vals = if v2 { vec![Some(34.8), Some(33.9), Some(35.1), Some(34.4)] } else { vec![Some(32.1), Some(31.5), Some(32.8), Some(31.9)] };
     spec.series = vec![
         craft_wordmodel::chart::ChartSeries {
             name: "Baseline v1".to_owned(),
             values: vec![Some(31.2), Some(30.8), Some(32.1), Some(30.4)],
             ..Default::default()
         },
-        craft_wordmodel::chart::ChartSeries {
-            name: "CLAHE v2.1".to_owned(),
-            values: vec![Some(34.8), Some(33.9), Some(35.1), Some(34.4)],
-            ..Default::default()
-        },
+        craft_wordmodel::chart::ChartSeries { name: "CLAHE v2.1".to_owned(), values: v2_vals, ..Default::default() },
     ];
     spec.data_labels = true;
     let graphic = craft_wordmodel::graphic::Graphic {
@@ -107,11 +107,11 @@ fn write_sample_docx(path: &Path, revision_note: &str) -> Result<(), String> {
     });
     doc.body.push(craft_wordmodel::para_block(ch_para));
 
-    // Academic three-line table
+    // Academic three-line table (v2 improves metrics + adds new Denoised row!)
     doc.body.push(craft_wordmodel::para_block(
         craft_wordmodel::Paragraph::with_text("Table 1. Quantitative Ablation Across Validation Splits", Default::default()).styled("Heading2"),
     ));
-    let mut tbl = craft_wordmodel::Table::new(3, 4, 460.0);
+    let mut tbl = craft_wordmodel::Table::new(if v2 { 4 } else { 3 }, 4, 460.0);
     let thick = craft_wordmodel::props::Border::single(1.5);
     let nil = craft_wordmodel::props::Border { style: craft_wordmodel::props::BorderStyle::None, width: 0.0, color: None, space: 0.0 };
     tbl.props.borders = Some(craft_wordmodel::props::Borders {
@@ -132,9 +132,15 @@ fn write_sample_docx(path: &Path, revision_note: &str) -> Result<(), String> {
     tbl.rows[1].cells[2] = craft_wordmodel::Cell::with_text("31.20");
     tbl.rows[1].cells[3] = craft_wordmodel::Cell::with_text("0.921");
     tbl.rows[2].cells[0] = craft_wordmodel::Cell::with_text("Adaptive CLAHE v2.1");
-    tbl.rows[2].cells[1] = craft_wordmodel::Cell::with_text("2.0");
-    tbl.rows[2].cells[2] = craft_wordmodel::Cell::with_text("34.82");
-    tbl.rows[2].cells[3] = craft_wordmodel::Cell::with_text("0.958");
+    tbl.rows[2].cells[1] = craft_wordmodel::Cell::with_text(if v2 { "2.0" } else { "1.6" });
+    tbl.rows[2].cells[2] = craft_wordmodel::Cell::with_text(if v2 { "34.82" } else { "32.45" });
+    tbl.rows[2].cells[3] = craft_wordmodel::Cell::with_text(if v2 { "0.958" } else { "0.936" });
+    if v2 {
+        tbl.rows[3].cells[0] = craft_wordmodel::Cell::with_text("CLAHE v2.1 + NLMeans");
+        tbl.rows[3].cells[1] = craft_wordmodel::Cell::with_text("2.0");
+        tbl.rows[3].cells[2] = craft_wordmodel::Cell::with_text("35.40");
+        tbl.rows[3].cells[3] = craft_wordmodel::Cell::with_text("0.964");
+    }
     doc.body.push(std::sync::Arc::new(craft_wordmodel::Block::Table(tbl)));
     let bytes = craft_docx::write(&doc).map_err(|e| e.to_string())?;
     std::fs::write(path, bytes).map_err(|e| e.to_string())
@@ -257,6 +263,7 @@ fn build_demo_repo(root: &Path) -> Result<(), String> {
     write_sample_docx(
         &root.join("docs/03_Cover_Letter.docx"),
         "Initial submission cover letter summarizing baseline retinal fundus preprocessing results (PSNR 31.20 dB).",
+        false,
     )?;
 
     backend.status(root, true).map_err(|e| e.to_string())?;
@@ -293,12 +300,13 @@ fn build_demo_repo(root: &Path) -> Result<(), String> {
     backend.branch_switch(root, "exp/clahe-v2").map_err(|e| e.to_string())?;
     std::fs::write(
         root.join("scripts/lab_notes.md"),
-        "# CLAHE Experiment v2\n\nTesting adaptive clip limit on fundus dataset.\n\n> Baseline PSNR: **31.20 dB**\n\n| Pipeline | PSNR (dB) | SSIM |\n| --- | --- | --- |\n| Baseline v1 | 31.20 | 0.921 |\n",
+        "# CLAHE Experiment v2.0\n\nTesting adaptive clip limit $\\gamma = 1.6$ and tile grid $4 \\times 4$ on fundus dataset.\n\n$$\\mathrm{SSIM}(x,y) = \\frac{(2\\mu_x\\mu_y + c_1)(2\\sigma_{xy} + c_2)}{(\\mu_x^2 + \\mu_y^2 + c_1)(\\sigma_x^2 + \\sigma_y^2)}$$\n\n> Baseline CLAHE v2.0 reaches **32.45 dB PSNR** and `0.936` SSIM across the validation split.\n\n## Parameter Summary\n\n| Pipeline | Clip Limit | PSNR (dB) | SSIM |\n| --- | --- | --- | --- |\n| Baseline v1 | 1.2 | 31.20 | 0.921 |\n| Adaptive CLAHE v2.1 | 1.6 | 32.45 | 0.936 |\n",
     )
     .map_err(|e| e.to_string())?;
     write_sample_docx(
         &root.join("docs/03_Cover_Letter.docx"),
-        "Revised submission cover letter with updated adaptive CLAHE v2.1 benchmark (PSNR 34.82 dB, SSIM 0.958) and complete author, ORCID, bio, CRediT, and funding details.",
+        "Initial submission cover letter summarizing baseline CLAHE v2.0 results (PSNR 32.45 dB, SSIM 0.936) and author details.",
+        false,
     )?;
     backend.status(root, true).map_err(|e| e.to_string())?;
     backend.stage(root, &["scripts/lab_notes.md".to_owned(), "docs/03_Cover_Letter.docx".to_owned()]).map_err(|e| e.to_string())?;
@@ -340,6 +348,7 @@ fn build_demo_repo(root: &Path) -> Result<(), String> {
     write_sample_docx(
         &root.join("docs/03_Cover_Letter.docx"),
         "Final revised submission cover letter incorporating adaptive CLAHE v2.1 results (PSNR 34.82 dB, SSIM 0.958), updated Table 1, and full author disclosures.",
+        true,
     )?;
     write_sample_pptx(&root.join("docs/04_Lab_Seminar.pptx"))?;
     std::fs::write(
